@@ -54,7 +54,9 @@ if [[ "$(blkid -o value -s TYPE "$LOOP" 2>/dev/null || true)" == "LVM2_member" ]
     || compgen -G "${LOOP}p*" >/dev/null; then
     echo ">> Looking for LVM volume group 'droidian'"
     for p in "${LOOP}"p*; do
-        [[ -b "$p" ]] && pvscan --cache "$p" >/dev/null 2>&1 || true
+        if [[ -b "$p" ]]; then
+            pvscan --cache "$p" >/dev/null 2>&1 || true
+        fi
     done
     pvscan --cache "$LOOP" >/dev/null 2>&1 || true
     if vgchange -ay droidian >/dev/null 2>&1; then

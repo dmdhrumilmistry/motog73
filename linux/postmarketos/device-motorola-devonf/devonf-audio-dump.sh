@@ -70,7 +70,7 @@ for d in /sys/bus/i2c/drivers/aw87xxx_pa/*/; do
 	{
 		for a in profile hwen drv_ver; do
 			printf '%s: ' "$a"
-			cat "${d}$a" 2>&1 | tr '\n' ' '
+			tr '\n' ' ' < "${d}$a" 2>&1
 			echo
 		done
 	} > "$dir/aw87xxx-$n.txt"
