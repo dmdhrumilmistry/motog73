@@ -1,0 +1,13 @@
+[Unit]
+Description=Map and mount stock vendor and nvdata partitions (read-only)
+After=local-fs.target
+Before=devonf-wmt-launcher.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/devonf/stock-partitions.sh
+SuccessExitStatus=0 1 2 127
+
+[Install]
+WantedBy=multi-user.target

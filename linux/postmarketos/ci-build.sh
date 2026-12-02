@@ -26,7 +26,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVICE="motorola-devonf"
 # Extra tools for hardware bring-up, installed in the image.
-EXTRA_PKGS="iw,wpa_supplicant,evtest,libdrm-tests,alsa-utils,i2c-tools"
+EXTRA_PKGS="postmarketos-mkinitfs-hook-debug-shell,iw,wpa_supplicant,evtest,libdrm-tests,alsa-utils,i2c-tools"
 DEBUG_CMDLINE_EXTRA="pmos.debug-shell rd.info"
 
 die() {

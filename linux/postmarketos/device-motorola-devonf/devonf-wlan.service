@@ -1,0 +1,13 @@
+[Unit]
+Description=Bring up MT6855 Wi-Fi
+After=devonf-wmt-launcher.service
+Wants=devonf-wmt-launcher.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/devonf/devonf-wlan.sh
+SuccessExitStatus=0 1
+
+[Install]
+WantedBy=multi-user.target

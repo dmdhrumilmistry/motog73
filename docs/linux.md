@@ -12,22 +12,50 @@ The packages are in [`linux/postmarketos`](../linux/postmarketos):
 | Package | Contents |
 | :--- | :--- |
 | `linux-motorola-devonf` | Kernel from Motorola's source tag `MMI-U1TNS34.82-12-7-26` with [`kernel/configs/postmarketos.config`](../kernel/configs/postmarketos.config) merged in. Also builds the SoC DTB `mediatek/mt6855.dtb` from source. |
-| `device-motorola-devonf` | `deviceinfo` (boot header v4 layout, flash offsets, partitions), `kernel-cmdline.conf` and the initramfs module list. |
+| `device-motorola-devonf` | `deviceinfo` (boot header v4 layout, flash offsets, partitions), `kernel-cmdline.conf`, the initramfs module list, an open-source WMT launcher (`mtk-wmt-launcher.c`) and the systemd units that start Wi-Fi and Bluetooth. |
 
-## Expected status
+The kernel package also builds the Motorola and MediaTek out-of-tree drivers
+from the same source tag: Novatek touch (`nova_0flash_mmi_v2`), display bias
+and backlight (`ocp2138`, `ktd3136_bl`, `leds_aw99703`) and the connectivity
+stack (`wmt_drv`, `connfem`, `wmt_chrdev_wifi`, `wlan_drv_gen4m_6855`,
+`bt_drv_connac1x`). They go into `/lib/modules/<release>/extra`.
 
-All untested on hardware. On a downstream MediaTek GKI kernel, the realistic
-first milestones would be:
+## Firmware: read from your phone, never shipped
 
-| Feature | Expectation |
-| :--- | :--- |
-| Boot to initramfs, USB networking (SSH over USB) | First target |
-| Display (framebuffer/DRM via MediaTek DRM + panel module) | Likely |
-| Touchscreen | Needs the out-of-tree Novatek module (`motorola-kernel-modules`) |
-| Storage (UFS), microSD, battery/charging info | Likely (in-tree drivers) |
-| Wi-Fi / Bluetooth | Needs the out-of-tree `connectivity` modules plus firmware from the stock vendor partition |
-| GPU acceleration | No. The IMG BXM GPU has no open source userspace driver for this kernel; rendering is done in software. |
-| Modem, camera, audio | No. These need proprietary Android HALs. A libhybris-based distribution (Droidian/Halium) would be the route. |
+This repository and the images it builds contain **no firmware**. CI fails
+the build if a firmware file ends up in the rootfs.
+
+At boot, `devonf-stock-partitions.service` maps the stock `vendor` partition
+out of `super`, mounts it **read-only** at `/run/stock/vendor`, and points the
+kernel firmware loader at `/run/stock/vendor/firmware`. The Wi-Fi, Bluetooth
+and touch drivers then load the firmware that is already on your phone. The
+`nvdata` partition (Wi-Fi calibration and MAC address) is mounted read-only
+with `noload` at `/run/stock/nvdata`. Nothing is ever written to `super`,
+`nvdata`, `nvram` or `persist`.
+
+So **keep the stock `super` partition**: flash only `boot`, `vendor_boot` and
+`userdata`.
+
+## Status
+
+**Nothing here has been confirmed on real hardware yet.** The "Implemented"
+column says what the image tries to do; the last column says how to check it.
+
+| Feature | Implemented | How to check |
+| :--- | :--- | :--- |
+| Boot, USB networking, SSH | Yes | `ssh user@172.16.42.1` |
+| Display (MediaTek DRM, Tianma NT36672C panel) | Panel, display bias and backlight modules in the initramfs | Text console or UI on screen; `modetest -M mediatek` |
+| Backlight | `ktd3136_bl` / `leds_aw99703` | `ls /sys/class/backlight`, write to `brightness` |
+| Touchscreen | Novatek `nova_0flash_mmi_v2`, loaded after the stock vendor firmware is mounted | `evtest` |
+| Storage (UFS), microSD | In-tree drivers | `lsblk` |
+| USB gadget / OTG, Type-C | MUSB + MT6375 TCPC modules in the initramfs | USB networking works |
+| Buttons | `mtk-pmic-keys`, `mtk-kpd` | `evtest` |
+| Wi-Fi | WMT launcher + `wlan_drv_gen4m_6855` + stock firmware and NVRAM | `iw dev`, `iw dev wlan0 scan`, `nmcli dev wifi` |
+| Bluetooth | `bt_drv_connac1x` exposes `/dev/stpbt` (MediaTek char device, not HCI) | `ls -l /dev/stpbt`. Desktop Bluetooth (BlueZ) needs an HCI bridge that does not exist yet. |
+| Battery / charging info | In-tree MT6375 drivers, untested | `ls /sys/class/power_supply` |
+| Audio | No. MediaTek audio needs the proprietary Android audio HAL and DSP firmware. | `aplay -l` shows what the kernel exposes |
+| GPU acceleration | No. The IMG BXM GPU has no open-source userspace driver for this kernel; rendering is done in software. | |
+| Modem (calls, SMS, data), camera, fingerprint, GPS | No. These need proprietary Android HALs. A libhybris-based distribution (Droidian/Halium) would be the route. | |
 
 ## Build and flash
 
@@ -108,6 +136,41 @@ To reproduce the CI build locally, run
 `linux/postmarketos/ci-build.sh <ui> <outdir>` (see
 [ci.md](ci.md)).
 
+## Testing on hardware
+
+Please report results with the "Device report" issue template. Remove serial
+numbers, MAC addresses, IMEI and Wi-Fi network names from logs before sharing.
+
+1. **Back up first.** Keep your stock `boot.img`, `vendor_boot.img` and
+   `dtbo.img` (from `scripts/extract-stock-images.sh`).
+2. Flash `boot`, `vendor_boot` and `userdata` as shown above. Leave `dtbo`,
+   `super`, `vbmeta` and everything else stock.
+3. **Does it boot?** Connect USB and run `ssh user@172.16.42.1`. If nothing
+   appears, flash `devonf-pmos-vendor_boot-debug.img` instead and try
+   `telnet 172.16.42.1` to reach the initramfs debug shell.
+4. **Logs** (over SSH, as root):
+
+   ```sh
+   dmesg > dmesg.txt
+   journalctl -b > journal.txt
+   systemctl status devonf-stock-partitions devonf-wmt-launcher devonf-wlan
+   ls /sys/fs/pstore     # kernel log of the previous boot, if it crashed
+   ```
+
+5. **Display:** `modetest -M mediatek` (lists connectors and modes) and
+   `ls /sys/class/backlight`.
+6. **Touch and buttons:** `evtest`, then pick the touchscreen or key device.
+7. **Wi-Fi:** `iw dev`, then `iw dev wlan0 scan | grep SSID`. Connect with
+   `nmcli dev wifi connect <name> --ask`.
+8. **Bluetooth:** `ls -l /dev/stpbt`.
+9. **Firmware source:** `ls /run/stock/vendor/firmware` and
+   `cat /sys/module/firmware_class/parameters/path`.
+
+If Wi-Fi does not start, the launcher log
+(`journalctl -u devonf-wmt-launcher`) shows the detected A-die chip id. You
+can force the firmware flavor with `FLAVOR=b` or `FLAVOR=c` in
+`/etc/default/devonf-wmt`.
+
 ## Going back to Android
 
 Flash the stock images back (or the full firmware, see
@@ -141,8 +204,12 @@ fastboot -w
 - There is no firmware package, since this repository ships no proprietary
   blobs. A future one could follow `firmware-motorola-dubai`, pointing at a
   separate repository.
-- Debug the initramfs with `PMOS_NO_OUTPUT_REDIRECT` (set in the cmdline) and
-  the [pmOS initramfs debug shell](https://wiki.postmarketos.org/wiki/Inspecting_the_initramfs).
+- Kernel messages go to `tty0` with a 4 MB log buffer (`log_buf_len=4M`).
+  To debug the initramfs, flash `devonf-pmos-vendor_boot-debug.img`: its
+  cmdline adds `pmos.debug-shell rd.info`, which starts the
+  [initramfs debug shell](https://wiki.postmarketos.org/wiki/Inspecting_the_initramfs)
+  (reach it with `telnet 172.16.42.1`) and verbose init logging. The debug
+  shell is a root shell without a password, so do not leave it flashed.
 
 ## Upstreaming to pmaports
 
