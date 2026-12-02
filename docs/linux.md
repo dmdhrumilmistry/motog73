@@ -59,7 +59,7 @@ column says what the image tries to do; the last column says how to check it.
 | Notification LED | No (the phone most likely has none) | |
 | Audio | Best effort: in-tree MT6855/MT6369 drivers, AW87xxx speaker amplifiers with their tuning file read from the stock vendor partition, and an ALSA UCM profile derived from the kernel sources. Routing is unverified, so the speaker may stay silent until it is tuned on hardware. No call audio. | `aplay -l`, `speaker-test -c2`, then send the output of `devonf-audio-dump` |
 | GPU acceleration | No. The IMG BXM GPU has no open-source userspace driver for this kernel; rendering is done in software. | |
-| Modem (calls, SMS, data), camera, fingerprint, GPS | No. These need proprietary Android HALs. A libhybris-based distribution (Droidian/Halium) would be the route. | |
+| Modem (calls, SMS, data), camera, fingerprint, GPS | No. These need proprietary Android HALs. Use the experimental [Droidian](droidian.md) or [Ubuntu Touch](ubuntu-touch.md) ports, which run the stock Android parts in a container. | |
 
 ## Build and flash
 

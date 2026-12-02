@@ -1,0 +1,51 @@
+Source: linux-@VARIANT@-@DEVICE_VENDOR@-@DEVICE_MODEL@
+Section: kernel
+Priority: optional
+Maintainer: devonf porters <noreply@localhost>
+XS-Droidian-Host-Arch: arm64
+XS-Droidian-Build-On: arm64
+XS-Droidian-Compact-Changelog: yes
+Build-Depends: debhelper-compat (= 13),
+               debhelper (>= 13),
+               cpio,
+               lz4,
+               avbtool,
+               mkbootimg (>= 10.0.0),
+               linux-initramfs-halium-generic,
+               linux-packaging-snippets,
+Standards-Version: 4.6.2
+
+Package: linux-image-@KERNEL_RELEASE@
+Architecture: arm64
+Depends: ${misc:Depends}
+Description: Linux kernel for @DEVICE_FULL_NAME@
+ This package contains the prebuilt Linux kernel image for the
+ @DEVICE_FULL_NAME@ device. The kernel modules are the ones of the stock
+ Android vendor and are not part of this package.
+ .
+ Note: you probably want the linux-bootimage-@KERNEL_RELEASE@ package, which
+ holds a boot image for Android boot loaders.
+
+Package: linux-bootimage-@KERNEL_RELEASE@
+Architecture: arm64
+Pre-Depends: flash-bootimage (>= 4)
+Depends: ${misc:Depends},
+         linux-image-@KERNEL_RELEASE@ (= ${binary:Version})
+Description: Linux kernel for @DEVICE_FULL_NAME@ - Android Boot Image
+ This package contains an Android boot image (header version 4) for the
+ @DEVICE_FULL_NAME@, bundled with Halium's generic initramfs, and an empty
+ vbmeta image.
+
+Package: linux-image-@DEVICE_VENDOR@-@DEVICE_MODEL@
+Architecture: arm64
+Depends: linux-image-@KERNEL_RELEASE@ (= ${binary:Version})
+Description: Linux kernel for @DEVICE_FULL_NAME@ (latest)
+ This package depends on the latest kernel image available for the
+ @DEVICE_FULL_NAME@.
+
+Package: linux-bootimage-@DEVICE_VENDOR@-@DEVICE_MODEL@
+Architecture: arm64
+Depends: linux-bootimage-@KERNEL_RELEASE@ (= ${binary:Version})
+Description: Linux kernel for @DEVICE_FULL_NAME@ - Android Boot Image (latest)
+ This package depends on the latest kernel boot image available for the
+ @DEVICE_FULL_NAME@.

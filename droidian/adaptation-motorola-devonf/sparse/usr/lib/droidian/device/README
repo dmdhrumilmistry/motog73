@@ -1,0 +1,3 @@
+Device specific files of the Motorola moto g73 5G (devonf), MediaTek MT6855.
+Shared Halium helpers are installed from halium/common of the porting
+repository: /usr/libexec/devonf-halium and the devonf-* systemd units.

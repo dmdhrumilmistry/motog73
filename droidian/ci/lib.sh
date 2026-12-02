@@ -1,0 +1,54 @@
+# shellcheck shell=bash
+# Shared helpers for droidian/ci/*.sh (sourced, not executed).
+#
+# SPDX-License-Identifier: Apache-2.0
+
+CI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$CI_DIR/../.." && pwd)"
+
+# shellcheck source=/dev/null
+source "$CI_DIR/pins.env"
+
+die() { echo "error: $*" >&2; exit 1; }
+info() { echo ">> $*"; }
+
+# Path of $1 relative to the repository root; dies if it is outside of it.
+# (The build containers only see the repository, mounted at /buildd/sources.)
+rel_to_root() {
+    local abs rel
+    abs="$(realpath -m "$1")"
+    case "$abs" in
+        "$ROOT") rel=. ;;
+        "$ROOT"/*) rel="${abs#"$ROOT"/}" ;;
+        *) die "$1 must be inside the repository ($ROOT): the build container only sees that" ;;
+    esac
+    printf '%s\n' "$rel"
+}
+
+# Run the calling script ("$1", then its arguments) inside the Droidian
+# build-essential container, unless that is where we already are. Path
+# arguments must already be repository-relative (see rel_to_root).
+reexec_in_container() {
+    local script="$1"
+    shift
+    [[ -z "${DROIDIAN_IN_CONTAINER:-}" ]] || return 0
+    exec "$CI_DIR/run-in-container.sh" "$(rel_to_root "$script")" "$@"
+}
+
+# Hand ownership of $@ back to the user that started the container.
+give_back() {
+    [[ -n "${HOST_UID:-}" ]] || return 0
+    chown -R "${HOST_UID}:${HOST_GID:-$HOST_UID}" "$@"
+}
+
+# Install the build dependencies of the source package in the current
+# directory, the way releng-build-package does.
+install_build_deps() {
+    local pkg
+    pkg="$(head -n 1 debian/changelog | awk '{ print $1 }')"
+    apt-get update -q
+    mk-build-deps --remove --install \
+        --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \
+        debian/control
+    rm -f "${pkg}"-build-deps_*.*
+}

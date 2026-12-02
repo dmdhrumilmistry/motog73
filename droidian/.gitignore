@@ -1,0 +1,4 @@
+# CI scratch space (kernel artifact, built .debs, droidian-images checkout, output)
+work/
+# Per-device build tweaks that must not be committed
+kernel-info.local.mk

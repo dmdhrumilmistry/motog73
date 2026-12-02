@@ -20,6 +20,9 @@ Motorola's matching open source kernel release.
 | [`recovery/`](recovery) | TWRP device tree (recovery inside `vendor_boot`, boot header v4) and build script |
 | [`kernel/`](kernel) | Kernel build script for Motorola's source, config fragments, `repo` manifest with all out-of-tree modules |
 | [`linux/postmarketos/`](linux/postmarketos) | postmarketOS device and kernel packages (pmaports `device/downstream` style) plus import helper |
+| [`halium/`](halium) | Shared tooling for the Halium-based ports: boot image builder, KMI checker, image blob scanner, common device units |
+| [`droidian/`](droidian) | Droidian (Debian + Phosh) kernel and adaptation packages and image build (experimental) |
+| [`ubuntu-touch/`](ubuntu-touch) | Ubuntu Touch (Halium 14) device config, overlay and image build (experimental) |
 | [`scripts/`](scripts) | Extract stock images, repack `boot`/`vendor_boot` safely, flash helpers with device checks, restore stock from `flashfile.xml` |
 | [`docs/`](docs) | Guides (start below) |
 
@@ -66,6 +69,7 @@ not published here. See [docs/build-rom.md](docs/build-rom.md).
 | Custom recovery (Lineage Recovery / TWRP / others) | [docs/recovery.md](docs/recovery.md) |
 | Build the kernel | [docs/kernel.md](docs/kernel.md) |
 | Run Linux (postmarketOS) | [docs/linux.md](docs/linux.md) |
+| Run Droidian or Ubuntu Touch (calls, camera, GPS via the stock Android parts) | [docs/halium.md](docs/halium.md), [docs/droidian.md](docs/droidian.md), [docs/ubuntu-touch.md](docs/ubuntu-touch.md) |
 | How CI builds and releases work | [docs/ci.md](docs/ci.md) |
 | Go back to stock / unbrick | [docs/restore-stock.md](docs/restore-stock.md) |
 
@@ -76,8 +80,9 @@ not published here. See [docs/build-rom.md](docs/build-rom.md).
 | Kernel from source (`MMI-U1TNS34.82-12-7-26`) | Builds with AOSP clang r416183b, and with clang 18 using `-W`: `Image.gz`, 618 modules and `mt6855.dtb` (both built locally on 2026-11-17). CI build is a manual workflow. |
 | LineageOS 24.0 + G73 Open | Build setup on top of the maintained community device tree. Not built by this project yet. |
 | TWRP | Device tree plus safe `vendor_boot` injection. Data decryption not supported yet. Not built yet. |
-| postmarketOS | Packages follow pmaports `device/downstream` conventions and pass offline checks. Not built with pmbootstrap yet. |
-| Release workflow | Added, first run pending. No release published yet. |
+| postmarketOS | Built by CI and released (v0.2.0). Display, touch, Wi-Fi, Bluetooth, battery, sensors and haptics are implemented; audio is best effort. Untested on hardware. |
+| Droidian / Ubuntu Touch | Experimental. Shared `halium` kernel flavor and image builds in CI. Untested on hardware. |
+| Release workflow | Prereleases v0.1.0 and v0.2.0 published. |
 | Helper scripts | Repack, flashfile and package checks tested offline on synthetic data (`tests/run-tests.sh`, runs in CI) |
 
 **Nothing is tested on real hardware yet.** Please report what works with

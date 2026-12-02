@@ -1,0 +1,49 @@
+# Ubuntu Touch (Halium 14) device description for the moto g73 5G (devonf).
+# Format and variable names follow the upstream
+# halium-generic-adaptation-build-tools (deviceinfo.sample).
+#
+# CI does NOT build a kernel from these fields: it uses the prebuilt
+# "devonf-kernel-halium" artifact (kernel/build-kernel.sh -H) and builds the
+# boot.img with halium/scripts/mkbootimg-halium.sh. The kernel_* fields only
+# document the source for a future upstream (community-ports) submission.
+# There is no ramdisk-overlay or vendor-ramdisk-overlay: the stock vendor_boot
+# supplies the DTB, board command line and first-stage modules.
+
+deviceinfo_name="moto g73 5G"
+deviceinfo_manufacturer="Motorola"
+deviceinfo_codename="devonf"
+deviceinfo_arch="aarch64"
+deviceinfo_kernel_arch="arm64"
+deviceinfo_halium_version="14"
+deviceinfo_ubuntu_touch_release="24.04-2.x"
+
+# Kernel (documentation only, see above)
+deviceinfo_kernel_source="https://github.com/MotorolaMobilityLLC/kernel-mtk.git"
+deviceinfo_kernel_source_branch="MMI-U1TNS34.82-12-7-26"
+deviceinfo_kernel_defconfig="gki_defconfig mgk_64_k510_defconfig moto-mgk_64_k510.config moto-mgk_64_k510-devonf.config halium.config"
+deviceinfo_kernel_clang_compile="true"
+deviceinfo_kernel_llvm_compile="true"
+deviceinfo_kernel_clang_branch="android12-release"
+deviceinfo_kernel_clang_revision="r416183b"
+deviceinfo_kernel_image_name="Image.gz"
+deviceinfo_kernel_disable_modules="true"
+
+# Distro-only options. Shared options are compiled into CONFIG_CMDLINE and the
+# board options (bootopt=...) come from the stock vendor_boot.
+deviceinfo_kernel_cmdline="systempart=/dev/mapper/system security=apparmor apparmor=1"
+
+# Boot image (header v4, same layout as the stock boot.img)
+deviceinfo_bootimg_header_version="4"
+deviceinfo_ramdisk_compression="lz4"
+deviceinfo_flash_pagesize="4096"
+deviceinfo_flash_offset_base="0x00000000"
+deviceinfo_flash_offset_kernel="0x40000000"
+deviceinfo_flash_offset_ramdisk="0x66f00000"
+deviceinfo_flash_offset_tags="0x47c80000"
+deviceinfo_flash_offset_dtb="0x47c80000"
+deviceinfo_bootimg_os_version="14"
+deviceinfo_bootimg_partition_size="67108864"
+
+# Root filesystem image (flashed to system_a inside super)
+deviceinfo_rootfs_image_sector_size="4096"
+deviceinfo_system_partition_size="3584M"

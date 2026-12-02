@@ -1,0 +1,25 @@
+# Device entry for droidian-images (generate_device_recipe.py reads
+# community_devices.yml in preference to devices.yml, and then builds
+# UNOFFICIAL images). droidian/ci/build-image.sh copies this file into a
+# checkout of droidian-images at the pinned revision.
+#
+# use_internal_repository makes the rootfs templates add droidian-images/apt/
+# (a flat apt repository, [trusted=yes]) as /var/lib/droidian-internal-repository
+# while the adaptation is installed; the .debs of droidian/ci/build-*-debs.sh
+# are put there.
+
+.motorola_devonf_packages:
+  packages: &motorola_devonf_packages
+    - adaptation-motorola-devonf
+    - adaptation-motorola-devonf-configs
+
+# Motorola moto g73 5G (devonf), Halium 14 / API 34
+motorola_devonf:
+  type: image
+  arch: arm64
+  edition: phosh
+  variant: phone
+  apilevel: 34
+  use_internal_repository: true
+
+  packages: *motorola_devonf_packages

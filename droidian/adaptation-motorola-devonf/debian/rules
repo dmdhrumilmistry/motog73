@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# Data only package. sparse/ holds the files laid out at their install paths.
+# droidian/ci/build-adaptation-debs.sh copies halium/common/ (shared with the
+# Ubuntu Touch port) into sparse/ in a scratch copy before building.
+
+CONFIGS := $(CURDIR)/debian/adaptation-motorola-devonf-configs
+
+%:
+	dh $@
+
+override_dh_auto_build:
+override_dh_auto_test:
+
+override_dh_auto_install:
+	test -d sparse
+	mkdir -p $(CONFIGS)/usr/lib
+	for d in etc usr; do \
+		if [ -d sparse/$$d ]; then cp -a sparse/$$d $(CONFIGS)/; fi; \
+	done
+	# /lib is a symlink to /usr/lib on merged-usr systems (Debian trixie)
+	if [ -d sparse/lib ]; then cp -a sparse/lib/. $(CONFIGS)/usr/lib/; fi
+
+# The units are enabled through the symlinks in debian/*.links (vendor
+# enablement), and must never be started while the package is configured.
+override_dh_installsystemd:
