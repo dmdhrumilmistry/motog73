@@ -1,0 +1,13 @@
+[Unit]
+Description=Load MT6855 audio drivers once the stock firmware is reachable
+After=devonf-stock-partitions.service
+Wants=devonf-stock-partitions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=90
+ExecStart=/usr/libexec/devonf/devonf-audio.sh
+
+[Install]
+WantedBy=multi-user.target
