@@ -162,7 +162,8 @@ def load_schema(pmaports):
 
 
 BLOB_PATTERNS = ["*.bin", "*.fw", "*.img", "WIFI_RAM_CODE*", "soc2_2_*",
-                 "novatek_ts*", "*.ko"]
+                 "novatek_ts*", "*.ko", "*.xml", "aw87xxx_acf*", "BT_Addr",
+                 "*.tar.gz", "*.tgz"]
 
 
 def check_no_blobs():
@@ -174,8 +175,8 @@ def check_no_blobs():
                 found.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
     for f in sorted(found):
         print("  blob-like file: " + f)
-    report(not found, "linux/postmarketos: no blob-like files (*.bin, *.fw, *.img, "
-                      "*.ko, WIFI_RAM_CODE*, soc2_2_*, novatek_ts*)")
+    report(not found, "linux/postmarketos: no blob-like or stock files ("
+                      + ", ".join(BLOB_PATTERNS) + ")")
 
 
 def check_preset(dv):
@@ -197,6 +198,47 @@ def check_preset(dv):
             report(os.path.isfile(os.path.join(DEV_DIR, unit)),
                    f"{preset}: unit {unit} exists in the device package")
             report(unit in names, f"{preset}: unit {unit} is listed in source=")
+
+
+def function_body(text, name):
+    m = re.search(r"^" + name + r"\(\) \{\n(.*?)^\}", text, re.M | re.S)
+    return m.group(1) if m else ""
+
+
+def check_device_files():
+    """Every service is installed and enabled, every C file is built, every
+    shell script is POSIX sh, and UCM files look sane."""
+    text = read(os.path.join(DEV_DIR, "APKBUILD"))
+    build, package = function_body(text, "build"), function_body(text, "package")
+    enabled = set()
+    for preset in (f for f in os.listdir(DEV_DIR) if f.endswith(".preset")):
+        enabled |= set(re.findall(r"^\s*enable\s+(\S+)", read(os.path.join(DEV_DIR, preset)), re.M))
+    for f in sorted(os.listdir(DEV_DIR)):
+        path = os.path.join(DEV_DIR, f)
+        if f.endswith(".service"):
+            unit = f[:-len(".service")]
+            report(f in package or re.search(r"\b" + re.escape(unit) + r"\b", package) is not None,
+                   f"device: {f} is installed in package()")
+            report(f in enabled, f"device: {f} is enabled in a preset")
+        elif f.endswith(".c"):
+            report(f[:-2] in build, f"device: {f} is compiled in build()")
+        elif f.endswith(".sh"):
+            first = read(path).split("\n", 1)[0]
+            report(first == "#!/bin/sh", f"device: {f} starts with #!/bin/sh")
+        elif f.startswith("ucm2-") and f.endswith(".conf"):
+            body = "\n".join(ln for ln in read(path).splitlines()
+                             if not ln.lstrip().startswith("#"))
+            report(body.count("{") == body.count("}"),
+                   f"device: {f} has balanced braces")
+            if f == "ucm2-mt6855-mt6369.conf":
+                report("Syntax " in body, f"device: {f} declares a UCM Syntax")
+
+
+def check_kernel_patches(kv):
+    sources = {os.path.basename(s) for s in word_list(kv.get("source", ""))}
+    for f in sorted(os.listdir(KRN_DIR)):
+        if f.endswith(".patch"):
+            report(f in sources, f"kernel: {f} is listed in source=")
 
 
 def check_modules_initfs():
@@ -287,11 +329,13 @@ def main():
            f"({info.get('deviceinfo_arch')})")
 
     check_preset(dv)
+    check_device_files()
     check_modules_initfs()
 
     # kernel package
     kv = check_sources(KRN_DIR, "linux-motorola-devonf")
     check_kernel_tags(kv)
+    check_kernel_patches(kv)
     check_no_blobs()
     report("pmb:cross-native" in kv.get("options", "").split(),
            "kernel APKBUILD: options has pmb:cross-native")

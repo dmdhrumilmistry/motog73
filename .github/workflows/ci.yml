@@ -35,6 +35,13 @@ jobs:
         run: |
           find . -name '*.xml' -not -path './src/*' -print0 | xargs -0 xmllint --noout
 
+      - name: Compile postmarketOS device helpers (host)
+        run: |
+          for f in linux/postmarketos/device-motorola-devonf/*.c; do
+            echo "gcc $f"
+            gcc -std=c99 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -O2 -o /dev/null "$f"
+          done
+
       - name: Python syntax
         run: python3 -m py_compile scripts/moto-flashfile.py tests/check-pmos-packages.py
 
@@ -50,3 +57,6 @@ jobs:
 
       - name: Offline script tests
         run: tests/run-tests.sh
+
+      - name: Halium tooling tests
+        run: tests/test-halium-scripts.sh

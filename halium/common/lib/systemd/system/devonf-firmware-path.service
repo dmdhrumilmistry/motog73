@@ -1,0 +1,12 @@
+[Unit]
+Description=Set the firmware search path to /vendor/firmware
+ConditionPathIsDirectory=/vendor/firmware
+Before=lxc@android.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/devonf-halium/firmware-path.sh
+
+[Install]
+WantedBy=multi-user.target

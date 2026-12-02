@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# Offline tests for halium/scripts using synthetic images only.
+#
+# shellcheck disable=SC2016  # backticks in grep patterns are literal markdown
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TOOLS="${TOOLS:-$ROOT/src/tools}"
+export TOOLS
+H="$ROOT/halium/scripts"
+"$ROOT/scripts/fetch-tools.sh" --quiet
+MKBOOTIMG=(python3 "$TOOLS/mkbootimg/mkbootimg.py")
+UNPACK=(python3 "$TOOLS/mkbootimg/unpack_bootimg.py")
+
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+cd "$T"
+
+pass=0
+ok()   { echo "PASS: $*"; pass=$((pass + 1)); }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+head -c 5000 /dev/urandom > Image.gz
+mkdir rd
+echo hello > rd/marker
+(cd rd && find . | cpio -o -H newc --quiet) > rd.cpio
+gzip -9 -c rd.cpio > rd.cpio.gz
+lz4 -l -9 -q -c rd.cpio > rd.cpio.lz4
+
+# 1. mkbootimg-halium: header v4, cmdline, lz4 ramdisk, layout from boot-layout.env.
+"$H/mkbootimg-halium.sh" -k Image.gz -r rd.cpio.gz -c "systempart=/dev/mapper/system security=apparmor" \
+    -o boot.img >/dev/null
+"${UNPACK[@]}" --boot_img boot.img --out u1 > info1.txt
+grep -q "boot image header version: 4" info1.txt || fail "not header v4"
+grep -q "command line args: systempart=/dev/mapper/system security=apparmor" info1.txt || fail "cmdline wrong"
+grep -q "os version: 14.0.0" info1.txt || fail "os version wrong"
+cmp -s u1/kernel Image.gz || fail "kernel differs"
+[[ "$(head -c 4 u1/ramdisk | od -An -tx1 | tr -d ' \n')" == "02214c18" ]] || fail "ramdisk is not lz4"
+[[ "$(lz4 -dc u1/ramdisk | cpio -i --to-stdout marker --quiet 2>/dev/null)" == hello ]] || fail "ramdisk content lost"
+ok "mkbootimg-halium builds a v4 image with cmdline and lz4 ramdisk (from gzip)"
+
+# 2. lz4 ramdisk input and the env file override.
+printf "OS_VERSION='13.0.0'\nOS_PATCH_LEVEL='2025-09'\nSTOCK_BOOT_CMDLINE='secret=1'\n" > info.env
+"$H/mkbootimg-halium.sh" -k Image.gz -r rd.cpio.lz4 -c "a=b" -e info.env -o boot2.img >/dev/null
+"${UNPACK[@]}" --boot_img boot2.img --out u2 > info2.txt
+grep -q "os version: 13.0.0" info2.txt || fail "env os version ignored"
+grep -q "os patch level: 2025-09" info2.txt || fail "env patch level ignored"
+grep -q "secret=1" info2.txt && fail "stock cmdline leaked into image"
+cmp -s u2/ramdisk rd.cpio.lz4 || fail "lz4 ramdisk modified"
+ok "mkbootimg-halium honours the env file and keeps lz4 ramdisks"
+
+# 3. Bad input is rejected.
+if "$H/mkbootimg-halium.sh" -k Image.gz -r Image.gz -c x -o bad.img 2>/dev/null; then
+    fail "accepted a non-ramdisk"
+fi
+ok "mkbootimg-halium rejects an invalid ramdisk"
+
+# 4. stock-boot-info parses a synthetic boot and vendor_boot.
+"${MKBOOTIMG[@]}" --header_version 4 --kernel Image.gz --ramdisk rd.cpio.lz4 \
+    --cmdline "stock boot=1" --os_version 14.0.0 --os_patch_level 2025-09 --output sboot.img
+head -c 1024 /dev/urandom > dtb
+"${MKBOOTIMG[@]}" --header_version 4 --dtb dtb --vendor_cmdline "bootopt=64S3,32N2,64N2" \
+    --ramdisk_type platform --ramdisk_name "" --vendor_ramdisk_fragment rd.cpio.lz4 \
+    --vendor_boot svb.img
+"$H/stock-boot-info.sh" sboot.img svb.img > stock-info.env
+grep -q "^STOCK_BOOT_CMDLINE='stock boot=1'$" stock-info.env || fail "boot cmdline not parsed"
+grep -q "^STOCK_VENDOR_CMDLINE='bootopt=64S3,32N2,64N2'$" stock-info.env || fail "vendor cmdline not parsed"
+grep -q "^OS_VERSION='14.0.0'$" stock-info.env || fail "os version not parsed"
+grep -q "^OS_PATCH_LEVEL='2025-09'$" stock-info.env || fail "patch level not parsed"
+# the env file must be usable with -e
+"$H/mkbootimg-halium.sh" -k Image.gz -r rd.cpio.lz4 -c "a=b" -e stock-info.env -o boot3.img >/dev/null
+"$H/stock-boot-info.sh" sboot.img > only-boot.env
+grep -q "^STOCK_VENDOR_CMDLINE=''$" only-boot.env || fail "vendor cmdline should be empty"
+if "$H/stock-boot-info.sh" rd.cpio.lz4 2>/dev/null; then fail "accepted a non-boot image"; fi
+ok "stock-boot-info parses synthetic boot and vendor_boot images"
+
+# 5. check-kmi: symvers comparison.
+printf '0x11111111\tsym_a\tvmlinux\tEXPORT_SYMBOL\n0x22222222\tsym_b\tvmlinux\tEXPORT_SYMBOL_GPL\n0x33333333\tsym_c\tdrivers/x\tEXPORT_SYMBOL_GPL\tMY_NS\n' > symA
+printf '0x11111111\tsym_a\tvmlinux\tEXPORT_SYMBOL\n0x2222AAAA\tsym_b\tvmlinux\tEXPORT_SYMBOL_GPL\n0x33333333\tsym_c\tdrivers/x\tEXPORT_SYMBOL_GPL\tMY_NS\n0x44444444\tsym_d\tvmlinux\tEXPORT_SYMBOL\n' > symB
+"$H/check-kmi.sh" --symvers symA symB > kmi.md || fail "check-kmi exited non-zero without --strict"
+grep -q '`sym_b` | 0x22222222 | 0x2222aaaa' kmi.md || fail "changed CRC not reported"
+grep -q '| CRC changed | 1 |' kmi.md || fail "wrong changed count"
+grep -q 'sym_a\|sym_c' <(sed -n '/## CRC changes/,$p' kmi.md) && fail "unchanged symbol reported"
+if "$H/check-kmi.sh" --strict --symvers symA symB >/dev/null; then fail "--strict did not fail on drift"; fi
+"$H/check-kmi.sh" --strict --symvers symA symA > kmi-same.md || fail "--strict failed without drift"
+grep -q 'no CRC differences' kmi-same.md || fail "no-drift result missing"
+ok "check-kmi detects a single changed CRC (namespace column handled)"
+
+# 6. check-kmi: stock .ko modversions against Module.symvers.
+mkdir mods
+python3 -I - mods/fake.ko <<'PY'
+import struct, sys
+imports = [("sym_a", 0x11111111), ("sym_b", 0x22222222), ("sym_gone", 0x55555555)]
+vers = b"".join(struct.pack("<Q", c) + n.encode().ljust(56, b"\0") for n, c in imports)
+shstr = b"\0__versions\0.shstrtab\0"
+off_v = 64
+off_s = off_v + len(vers)
+off_sh = (off_s + len(shstr) + 7) & ~7
+ehdr = b"\x7fELF" + bytes([2, 1, 1, 0]) + bytes(8)
+ehdr += struct.pack("<HHIQQQIHHHHHH", 1, 183, 1, 0, 0, off_sh, 0, 64, 0, 0, 64, 3, 2)
+def sh(name, typ, off, size):
+    return struct.pack("<IIQQQQIIQQ", name, typ, 0, 0, off, size, 0, 0, 1, 0)
+shdrs = bytes(64) + sh(1, 1, off_v, len(vers)) + sh(11, 3, off_s, len(shstr))
+data = ehdr + vers + shstr
+data += bytes(off_sh - len(data)) + shdrs
+open(sys.argv[1], "wb").write(data)
+PY
+echo "not an elf" > mods/junk.ko
+"$H/check-kmi.sh" --modules mods --symvers symB > kmi-mod.md || fail "check-kmi --modules failed"
+grep -q '`sym_b` | fake.ko | 0x22222222 | 0x2222aaaa' kmi-mod.md || fail "module CRC mismatch not reported"
+grep -q '`sym_gone` | fake.ko' kmi-mod.md || fail "missing symbol not reported"
+grep -q '| imports checked | 3 |' kmi-mod.md || fail "import count wrong"
+grep -q '| files skipped (not parseable) | 1 |' kmi-mod.md || fail "junk module not skipped"
+if "$H/check-kmi.sh" --strict --modules mods --symvers symB >/dev/null; then fail "--strict --modules did not fail"; fi
+"$H/check-kmi.sh" --strict --modules mods --symvers symA >/dev/null \
+    || fail "--strict --modules failed for matching symvers"
+ok "check-kmi --modules compares .ko modversions with Module.symvers"
+
+# 7. check-image-blobs refuses to run without root / without input.
+if ((EUID != 0)); then
+    out="$("$H/check-image-blobs.sh" sboot.img 2>&1 || true)"
+    grep -q "must run as root" <<<"$out" || fail "non-root run not rejected clearly"
+    ok "check-image-blobs fails clearly when not root"
+else
+    if "$H/check-image-blobs.sh" does-not-exist.img 2>/dev/null; then fail "accepted a missing image"; fi
+    ok "check-image-blobs rejects a missing image"
+    if command -v mkfs.ext4 >/dev/null && command -v losetup >/dev/null \
+        && losetup -f >/dev/null 2>&1; then
+        mkdir -p blobs/good/usr/lib/firmware blobs/good/var/lib/dpkg
+        : > blobs/good/usr/lib/firmware/regulatory.db
+        : > blobs/good/usr/lib/firmware/regulatory.db.p7s
+        printf 'Package: foo\nSection: net\n\nPackage: bar\nSection: misc\n' > blobs/good/var/lib/dpkg/status
+        cp -r blobs/good blobs/fw
+        : > blobs/fw/usr/lib/firmware/wifi.bin
+        cp -r blobs/good blobs/nonfree
+        printf 'Package: blob\nSection: non-free-firmware/kernel\n' > blobs/nonfree/var/lib/dpkg/status
+        loops_before="$(losetup -a | wc -l)"
+        built=1
+        for n in good fw nonfree; do
+            truncate -s 16M "$n.ext4"
+            mkfs.ext4 -q -d "blobs/$n" "$n.ext4" 2>/dev/null || built=0
+        done
+        if ((built)); then
+            if "$H/check-image-blobs.sh" good.ext4 >blobs.log 2>&1; then
+                if "$H/check-image-blobs.sh" fw.ext4 >/dev/null 2>&1; then fail "firmware blob not detected"; fi
+                if "$H/check-image-blobs.sh" nonfree.ext4 >/dev/null 2>&1; then fail "non-free package not detected"; fi
+                [[ "$(losetup -a | wc -l)" == "$loops_before" ]] || fail "loop device leaked"
+                ok "check-image-blobs accepts a clean ext4, flags blobs, cleans up"
+            else
+                echo "SKIP: loop mounts unavailable here ($(tail -n1 blobs.log))"
+            fi
+        fi
+    fi
+fi
+
+# 8. common files: scripts are valid sh, units reference existing scripts.
+for s in "$ROOT"/halium/common/usr/libexec/devonf-halium/*.sh; do
+    sh -n "$s" || fail "syntax error in $s"
+done
+for u in "$ROOT"/halium/common/lib/systemd/system/*.service; do
+    p="$(sed -n 's/^ExecStart=//p' "$u" | head -n1)"
+    [[ -x "$ROOT/halium/common$p" ]] || fail "$u: $p missing or not executable"
+done
+grep -q 'unmanaged-devices=interface-name:p2p0' "$ROOT/halium/common/etc/NetworkManager/conf.d/devonf-unmanaged.conf" \
+    || fail "NetworkManager config wrong"
+ok "halium/common files are consistent"
+
+echo "All $pass halium tests passed."

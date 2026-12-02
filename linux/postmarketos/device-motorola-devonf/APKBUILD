@@ -4,7 +4,7 @@ maintainer="dmdhrumilmistry <56185972+dmdhrumilmistry@users.noreply.github.com>"
 pkgname=device-motorola-devonf
 pkgdesc="Motorola moto g73 5G"
 pkgver=1
-pkgrel=1
+pkgrel=2
 url="https://postmarketos.org"
 license="Apache-2.0"
 arch="aarch64"
@@ -18,50 +18,104 @@ depends="
 makedepends="
 	devicepkg-dev
 	gcc
+	linux-headers
 	musl-dev
 "
 source="
 	80-device-motorola-devonf.preset
+	90-devonf.rules
 	deviceinfo
+	devonf-audio-dump.sh
+	devonf-audio-modprobe.conf
+	devonf-audio.service
+	devonf-audio.sh
+	devonf-bluetooth.service
+	devonf-hfm-dump.c
+	devonf-sensors.service
 	devonf-stock-partitions.service
+	devonf-torch.sh
+	devonf-vibrator.c
+	devonf-vibrator.service
 	devonf-wlan.service
 	devonf-wlan.sh
 	devonf-wmt-launcher.service
 	kernel-cmdline.conf
 	modules-initfs
+	mtk-bt-vhci.c
 	mtk-wmt-launcher.c
 	stock-partitions.sh
+	ucm2-HiFi.conf
+	ucm2-mt6855-mt6369.conf
 "
 
 build() {
 	devicepkg_build $startdir $pkgname
 
-	${CC:-gcc} ${CFLAGS} -Wall -O2 -o mtk-wmt-launcher "$srcdir"/mtk-wmt-launcher.c
+	for prog in mtk-wmt-launcher mtk-bt-vhci devonf-vibrator devonf-hfm-dump; do
+		${CC:-gcc} ${CFLAGS} -std=c99 -D_DEFAULT_SOURCE -Wall -O2 \
+			-o $prog "$srcdir"/$prog.c
+	done
 }
 
 package() {
 	devicepkg_package $startdir $pkgname
 
-	install -Dm755 mtk-wmt-launcher "$pkgdir"/usr/libexec/devonf/mtk-wmt-launcher
-	install -Dm755 "$srcdir"/stock-partitions.sh "$pkgdir"/usr/libexec/devonf/stock-partitions.sh
-	install -Dm755 "$srcdir"/devonf-wlan.sh "$pkgdir"/usr/libexec/devonf/devonf-wlan.sh
+	for prog in mtk-wmt-launcher mtk-bt-vhci devonf-vibrator; do
+		install -Dm755 $prog "$pkgdir"/usr/libexec/devonf/$prog
+	done
+	for script in stock-partitions.sh devonf-wlan.sh devonf-audio.sh; do
+		install -Dm755 "$srcdir"/$script "$pkgdir"/usr/libexec/devonf/$script
+	done
 
-	for u in devonf-stock-partitions devonf-wmt-launcher devonf-wlan; do
+	install -Dm755 devonf-hfm-dump "$pkgdir"/usr/bin/devonf-hfm-dump
+	install -Dm755 "$srcdir"/devonf-audio-dump.sh "$pkgdir"/usr/bin/devonf-audio-dump
+	install -Dm755 "$srcdir"/devonf-torch.sh "$pkgdir"/usr/bin/devonf-torch
+
+	for u in devonf-stock-partitions devonf-wmt-launcher devonf-wlan \
+		devonf-bluetooth devonf-audio devonf-vibrator devonf-sensors; do
 		install -Dm644 "$srcdir"/$u.service "$pkgdir"/usr/lib/systemd/system/$u.service
 	done
 	install -Dm644 "$srcdir"/80-device-motorola-devonf.preset \
 		"$pkgdir"/usr/lib/systemd/system-preset/80-device-motorola-devonf.preset
+
+	install -Dm644 "$srcdir"/devonf-audio-modprobe.conf \
+		"$pkgdir"/usr/lib/modprobe.d/devonf-audio.conf
+	install -Dm644 "$srcdir"/90-devonf.rules \
+		"$pkgdir"/usr/lib/udev/rules.d/90-devonf.rules
+
+	# ALSA UCM2 profile (best effort, see devonf-audio-dump)
+	ucm="$pkgdir"/usr/share/alsa/ucm2
+	install -Dm644 "$srcdir"/ucm2-mt6855-mt6369.conf \
+		"$ucm"/MediaTek/mt6855-mt6369/mt6855-mt6369.conf
+	install -Dm644 "$srcdir"/ucm2-HiFi.conf "$ucm"/MediaTek/mt6855-mt6369/HiFi.conf
+	mkdir -p "$ucm"/conf.d/mt6855-mt6369
+	ln -s ../../MediaTek/mt6855-mt6369/mt6855-mt6369.conf \
+		"$ucm"/conf.d/mt6855-mt6369/mt6855-mt6369.conf
 }
 
 sha512sums="
-83b8b2cde7a299fcaf82d72d1908516b712e5871e307062627da552d2e7b7f0e2f796b26ef68ebcadbf5d7d394333d6f12bb88faf953418d7667df20e0aee845  80-device-motorola-devonf.preset
+812763e9ca45d079a4ad6a329ab4cca0c62f657d4a66ec8f0478858473b43c1b59ece4acf9293820731824cec17483553fd35a40b12733b80da956ace3dcc2df  80-device-motorola-devonf.preset
+a71fab143d4079727ebda451360ed87e17a3896bf58c8808c405468d53c4146e0c241a74c0b5de3a3b5269263efd9ac2c61637dac3cd108b55b2c86ddeb134d4  90-devonf.rules
 2d64de7b34bf684309690174e0aa3293fc24fc8bb8e3836e29568078da7a4513a5a6db97d14b2e4b7d61ffffe4f21afe7543fbf42a2bf3f5d847b483f01484ef  deviceinfo
+42c2f50fdcdd669aefc6a2fc0d7e7fd778da3ae11963b0522329e89cef69a4c52b2c5aa905a359cec2cd99817df430d72d39443f7a9240f4672a2a9fcefe196e  devonf-audio-dump.sh
+a7443297ff795a192195720e335ecabf0b504984443aede3e086091ba94dad587c5d4584ae663cd026f0c293fa656ca8998f79ec003e8d680502f33c57a4bf80  devonf-audio-modprobe.conf
+213481ae41d93f9dc15ad4ac2239338e6be33d1a222449b94da72107acd629a81ad4e6500739cd0fbe6adf3d3f1caa9bbd6d9b6a60e84153603015bdf6d156cb  devonf-audio.service
+b90f16043d3ffde3c1c6defb133ef8f95a170ab5d314294f0483814a4ab6770c92fa8cdfdef870e49940df38cc01483b51c7a5eabe4933725a68e611bb339a2f  devonf-audio.sh
+0d8dc6581b2377258efcea369d29462a5b5f54285c6e19b0bb18160ea1c1f829c6fcee26a3c09f4f014663c517680277aea57c391c13c588a7608d21a0b8e152  devonf-bluetooth.service
+ed0231a9332d6b53bb9b11af3a78750099a7868b798c9a770ca56ceed49a7ab9857fb58e7cb041c505056aa185594bf5be8619396ef1e5f3f777dad97085b075  devonf-hfm-dump.c
+5ae526c94d090d51edf72a0eea119be66ec8578aa46a8a5c20dcc682003ab916afd8b62d97c551957d219786fc98041e8172837f881d1635f531fcbe5b78aa04  devonf-sensors.service
 e6d84f508961f8e549cc2436d67a9b20555cf573b0cae491160276663d7c7f9a5aa15bdab5ba29733b7fd870fa61b3f210af78fd659f5cfb3775e215c7249461  devonf-stock-partitions.service
+0f26eebbbbf7d44a9c3ec4e7ad1a5ad0dd8ef7e99275a532ab18b0b5a0d3f4c1972ab97e2c6c00c6f1923629a21dcefec3e36fa036615793bb024e32ce75e6f6  devonf-torch.sh
+686533ca940014c959306c4b1d0fe02e25b0cf47eef55e9cd9105d641da4644ec0a782672e0c82c01944078cd0dabb655d930c2fe80b976155abaa34434f836e  devonf-vibrator.c
+560cbea4ca3454ab84cb10d0e43eb49b0879a11d4d5d7f67caa7e82aa3d689a2f5d8c084dac440c9989fa4390af6d21bcf7b9343e5d116c9230a0d3dcbea38cf  devonf-vibrator.service
 c289357b676520b51d5c88dd6dfb386544d7d9ad6e8ba7c2c875741f159f5fe4f2782ffdce2bf95a6d68042d0b1fe87dee52b47eca0655ee6d90f4a7fdaebce1  devonf-wlan.service
 e3e856ad03b216436280cec04e696773fde90e96f0ca71565c80d97b92d266a0b165b3b0871d6bb0370fd3ad06c2b90fee77fe2b5014d2c700db096cfc31879b  devonf-wlan.sh
 485a5de586d71fd44ba5a86f0792a1684fb853cbae1528e3631c66bf414f4d5d89cb889a2ff57acff4750febc6a50eb48a80f9e401a960b8db34e184edc6ee42  devonf-wmt-launcher.service
 49b5dc3e48be51a612349148678cf985a43648f0b3ad0f124353f408410a83ff98180f212e5c8cc86809a1fef96afb49c1a16a693f66d0a2028e6287a339b93a  kernel-cmdline.conf
 64d35fe5a14e609185bf1fae3c75f1e79ba1c084c327836186ca05940e11a088db44c5cc02e06b2e5bf54f46210cc11c195413d5998ffbd45d995408fefa6e5d  modules-initfs
+d3a9f08c14cd0ebeab4121dae334006ff96f73d97b910d5a95a7ea9a9fd711e42fb18e9bdb7ca978ec8b0cb7c39cbfe6c651224ec632d91ec8effabe3698fa4a  mtk-bt-vhci.c
 aaaa676e6d0660890d521aad4ce3c7373fd008f864634d6b78ff70fc750f36a6e15007b02ed0397304c381334c8a1e1a8422192a6ca1ff1a7df3028b126aa518  mtk-wmt-launcher.c
 deae1dde454ffeaea4fe117880d775d398b9089b862ed412fa0cc2fca4b39a648ee17211e7f8da18b970bed8bc65ec0d61962688431e9de5d43f02244703bed2  stock-partitions.sh
+b0076070097a78572bafae7c40178c1928e20caf07154d576370a95a5b89c4abbea6d6edbd78366e2bb3e073b32fd34d595b65d866cd9017efbdd1b0f1ad9c1a  ucm2-HiFi.conf
+66e27d5dfedcfc8c047976eab6def19f25d2936a3af2fb9a9fd72b69d65b1e736338d714bf27acd53b95c82c4668013a7d4b62efcaa11dc2f922309aff70a940  ucm2-mt6855-mt6369.conf
 "

@@ -1,0 +1,12 @@
+# moto g73 5G (devonf): udev properties for userspace sensor/haptics daemons.
+
+# feedbackd: treat the uinput force-feedback bridge as a vibra motor.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="devonf-vibrator", ENV{FEEDBACKD_TYPE}="vibra"
+
+# iio-sensor-proxy: accelerometer mounting matrix. Identity is a guess; if
+# the screen rotates the wrong way, flip signs (e.g. "-1, 0, 0; 0, -1, 0; 0, 0, 1"
+# for 180 degrees, or swap rows for 90 degrees) and check with monitor-sensor.
+SUBSYSTEM=="iio", ATTR{name}=="hf-accel", ENV{ACCEL_MOUNT_MATRIX}="1, 0, 0; 0, 1, 0; 0, 0, 1"
+
+# iio-sensor-proxy: proximity threshold, in raw units of the hf-proximity channel.
+SUBSYSTEM=="iio", ATTR{name}=="hf-proximity", ENV{PROXIMITY_NEAR_LEVEL}="50"

@@ -7,7 +7,7 @@
 maintainer="dmdhrumilmistry <56185972+dmdhrumilmistry@users.noreply.github.com>"
 pkgname=linux-motorola-devonf
 pkgver=5.10.240
-pkgrel=1
+pkgrel=2
 pkgdesc="Motorola moto g73 5G kernel (Motorola open source release)"
 arch="aarch64"
 _carch="arm64"
@@ -47,6 +47,8 @@ source="
 	vendor-mediatek-kernel_modules-connectivity-bt-mt66xx-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-bt-mt66xx/archive/refs/tags/$_tag.tar.gz
 	$_config
 	0001-drm-mediatek-mtk_drm_crtc-do-not-pass-double-to-printk.patch
+	0002-power-supply-mtk_battery-use-in-kernel-fuel-gauge.patch
+	devonf-hf-iio.c
 "
 builddir="$srcdir/kernel-mtk-$_tag"
 
@@ -79,6 +81,14 @@ prepare() {
 	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-wlan-adaptor-$_tag" "$top/$conn/wlan/adaptor"
 	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m-$_tag" "$top/$conn/wlan/core/gen4m"
 	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-bt-mt66xx-$_tag" "$top/$conn/bt/mt66xx"
+
+	# In-tree style IIO front end for the MediaTek sensor hub (hf_manager)
+	mkdir -p "$top/devonf/hf_iio"
+	cp "$srcdir/devonf-hf-iio.c" "$top/devonf/hf_iio/devonf_hf_iio.c"
+	# shellcheck disable=SC2016 # $(srctree) is expanded by make, not the shell
+	printf '%s\n' 'obj-m += devonf_hf_iio.o' \
+		'ccflags-y += -I$(srctree)/drivers/misc/mediatek/sensor/2.0/core' \
+		> "$top/devonf/hf_iio/Kbuild"
 
 	# The out-of-tree sources build with -Werror, which breaks on clang 18
 	find "$srcdir/motorola-kernel-modules-$_tag" \
@@ -125,6 +135,7 @@ _oot_all() {
 	_oot $conn/bt/mt66xx/wmt \
 		BT_PLATFORM=connac1x LOG_TAG='[BT_Drv][wmt]' \
 		BT_ENABLE_LOW_POWER_DEBUG=y KBUILD_EXTRA_SYMBOLS="$common"
+	_oot devonf/hf_iio
 }
 
 build() {
@@ -166,6 +177,8 @@ RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-connfem-MM
 RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-wlan-adaptor-MMI-U1TNS34.82-12-7-26.tar.gz
 RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m-MMI-U1TNS34.82-12-7-26.tar.gz
 RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-bt-mt66xx-MMI-U1TNS34.82-12-7-26.tar.gz
-42dcc4506f5f14045b7e7fe4865d87acc73a3a53400c7376ae6f6bfba4ca8c48bb01a5d8b12ce994d26e3d938652957c7aa64a0bd9236b0ad726f7aefa299db2  config-motorola-devonf.aarch64
+e4fc3a1680a82f96fbce0a084bea2601c8f72b5f66ac720188c8ab3f641cde15782d43b590503531539e228153e7dfe49e8e7467d383e68a8b00b30217255b82  config-motorola-devonf.aarch64
 5a141ca5685562843f1bf8d695dc52843f887ed8001cfe5b91679c32a54ace9be1895716f89d1e90030a7eb4e9386b61fb738557073361cd01e28b259a76e16c  0001-drm-mediatek-mtk_drm_crtc-do-not-pass-double-to-printk.patch
+3225ad2ab1202b60b5f5b59412b80f7ad5380dd191ae68d515c8b959b31f5f1524fdd1be3b6970a269854b4d7e46389f24fdd4ebb842e755fe0e8989ac65865d  0002-power-supply-mtk_battery-use-in-kernel-fuel-gauge.patch
+a337c67a20605f6061336157117dca925160c02880b106126dffb0e20aa846a8d33a50642ed5283708d506a984431c890d5916e471e3f7838c86c01a984bc496  devonf-hf-iio.c
 "

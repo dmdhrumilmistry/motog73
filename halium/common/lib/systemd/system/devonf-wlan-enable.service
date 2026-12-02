@@ -1,0 +1,13 @@
+[Unit]
+Description=Enable Wi-Fi on the moto g73 5G (MT6855)
+After=lxc@android.service
+Wants=lxc@android.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+SuccessExitStatus=0 1
+ExecStart=/usr/libexec/devonf-halium/wlan-enable.sh
+
+[Install]
+WantedBy=multi-user.target

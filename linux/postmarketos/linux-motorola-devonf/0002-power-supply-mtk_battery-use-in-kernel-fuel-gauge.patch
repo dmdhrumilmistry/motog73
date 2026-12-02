@@ -1,0 +1,28 @@
+From: dmdhrumilmistry <56185972+dmdhrumilmistry@users.noreply.github.com>
+Subject: [PATCH] power: supply: mtk_battery: use in-kernel fuel gauge
+
+MediaTek's fuel-gauge daemon (fuelgauged) is closed source and is not
+shipped with postmarketOS. is_daemon_support() always returns true, so
+mtk_battery_daemon_init() waits for a netlink client that never appears
+and the battery supply never reports a usable capacity.
+
+Return false instead: mtk_battery_daemon_init() then fails with -EIO and
+mtk_battery probe falls back to the GPL in-kernel gauge algorithm
+(battery_algo_init()).
+
+---
+--- a/drivers/power/supply/mtk_battery_daemon.c
++++ b/drivers/power/supply/mtk_battery_daemon.c
+@@ -5010,7 +5010,11 @@
+ 
+ bool is_daemon_support(struct mtk_battery *gm)
+ {
+-	bool is_support = true;
++	/*
++	 * postmarketOS: MediaTek's fuel-gauge daemon is closed source; use
++	 * the GPL in-kernel algorithm
++	 */
++	bool is_support = false;
+ 
+ 	pr_notice("%s: is_support = %d\n", __func__, is_support);
+ 	return is_support;
