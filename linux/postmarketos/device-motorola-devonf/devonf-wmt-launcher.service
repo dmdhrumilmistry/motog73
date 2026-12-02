@@ -1,0 +1,14 @@
+[Unit]
+Description=MediaTek WMT userspace launcher
+After=devonf-stock-partitions.service
+Requires=devonf-stock-partitions.service
+
+[Service]
+Type=simple
+ExecStartPre=-/sbin/modprobe -a wmt_drv connfem
+ExecStart=/usr/libexec/devonf/mtk-wmt-launcher
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

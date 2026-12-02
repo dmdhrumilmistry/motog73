@@ -4,7 +4,7 @@ maintainer="dmdhrumilmistry <56185972+dmdhrumilmistry@users.noreply.github.com>"
 pkgname=device-motorola-devonf
 pkgdesc="Motorola moto g73 5G"
 pkgver=1
-pkgrel=0
+pkgrel=1
 url="https://postmarketos.org"
 license="Apache-2.0"
 arch="aarch64"
@@ -12,25 +12,56 @@ options="!check !archcheck"
 depends="
 	android-tools
 	linux-motorola-devonf
+	make-dynpart-mappings
 	postmarketos-base
 "
-makedepends="devicepkg-dev"
+makedepends="
+	devicepkg-dev
+	gcc
+	musl-dev
+"
 source="
+	80-device-motorola-devonf.preset
 	deviceinfo
+	devonf-stock-partitions.service
+	devonf-wlan.service
+	devonf-wlan.sh
+	devonf-wmt-launcher.service
 	kernel-cmdline.conf
 	modules-initfs
+	mtk-wmt-launcher.c
+	stock-partitions.sh
 "
 
 build() {
 	devicepkg_build $startdir $pkgname
+
+	${CC:-gcc} ${CFLAGS} -Wall -O2 -o mtk-wmt-launcher "$srcdir"/mtk-wmt-launcher.c
 }
 
 package() {
 	devicepkg_package $startdir $pkgname
+
+	install -Dm755 mtk-wmt-launcher "$pkgdir"/usr/libexec/devonf/mtk-wmt-launcher
+	install -Dm755 "$srcdir"/stock-partitions.sh "$pkgdir"/usr/libexec/devonf/stock-partitions.sh
+	install -Dm755 "$srcdir"/devonf-wlan.sh "$pkgdir"/usr/libexec/devonf/devonf-wlan.sh
+
+	for u in devonf-stock-partitions devonf-wmt-launcher devonf-wlan; do
+		install -Dm644 "$srcdir"/$u.service "$pkgdir"/usr/lib/systemd/system/$u.service
+	done
+	install -Dm644 "$srcdir"/80-device-motorola-devonf.preset \
+		"$pkgdir"/usr/lib/systemd/system-preset/80-device-motorola-devonf.preset
 }
 
 sha512sums="
-cb07ac9f518c277e8ec8e9459bef0e040a4e0766badc6d43005615a806ce3053cc204b717c7d2944973159a4e13e88772fcfc4df1f61523b42d563e04cb5493f  deviceinfo
-7a14f2d4ffcd495b3bc0a5b8efb41611939840b2f802d06cfc0779803ea8fd84e2214a1d08a28ab5ee1b35b9726537c4a05c6fa3a64dc2e7036fe46b9ed0cd1c  kernel-cmdline.conf
-bb62aa7e70b80f19151114f6676467fe6f4d41e897683356c5a823b1e2adc04faab1293e97653f08978eb5c86ccb757e4d20f8685f60b81f2bb640a2d80d98c9  modules-initfs
+83b8b2cde7a299fcaf82d72d1908516b712e5871e307062627da552d2e7b7f0e2f796b26ef68ebcadbf5d7d394333d6f12bb88faf953418d7667df20e0aee845  80-device-motorola-devonf.preset
+2d64de7b34bf684309690174e0aa3293fc24fc8bb8e3836e29568078da7a4513a5a6db97d14b2e4b7d61ffffe4f21afe7543fbf42a2bf3f5d847b483f01484ef  deviceinfo
+e6d84f508961f8e549cc2436d67a9b20555cf573b0cae491160276663d7c7f9a5aa15bdab5ba29733b7fd870fa61b3f210af78fd659f5cfb3775e215c7249461  devonf-stock-partitions.service
+c289357b676520b51d5c88dd6dfb386544d7d9ad6e8ba7c2c875741f159f5fe4f2782ffdce2bf95a6d68042d0b1fe87dee52b47eca0655ee6d90f4a7fdaebce1  devonf-wlan.service
+e3e856ad03b216436280cec04e696773fde90e96f0ca71565c80d97b92d266a0b165b3b0871d6bb0370fd3ad06c2b90fee77fe2b5014d2c700db096cfc31879b  devonf-wlan.sh
+485a5de586d71fd44ba5a86f0792a1684fb853cbae1528e3631c66bf414f4d5d89cb889a2ff57acff4750febc6a50eb48a80f9e401a960b8db34e184edc6ee42  devonf-wmt-launcher.service
+49b5dc3e48be51a612349148678cf985a43648f0b3ad0f124353f408410a83ff98180f212e5c8cc86809a1fef96afb49c1a16a693f66d0a2028e6287a339b93a  kernel-cmdline.conf
+64d35fe5a14e609185bf1fae3c75f1e79ba1c084c327836186ca05940e11a088db44c5cc02e06b2e5bf54f46210cc11c195413d5998ffbd45d995408fefa6e5d  modules-initfs
+aaaa676e6d0660890d521aad4ce3c7373fd008f864634d6b78ff70fc750f36a6e15007b02ed0397304c381334c8a1e1a8422192a6ca1ff1a7df3028b126aa518  mtk-wmt-launcher.c
+deae1dde454ffeaea4fe117880d775d398b9089b862ed412fa0cc2fca4b39a648ee17211e7f8da18b970bed8bc65ec0d61962688431e9de5d43f02244703bed2  stock-partitions.sh
 "

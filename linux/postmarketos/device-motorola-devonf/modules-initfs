@@ -15,6 +15,10 @@ cmdq-platform-mt6855
 phy-mtk-ufs
 ufs-mediatek-mod
 mtk-mmc
+ocp2138
+ktd3136_bl
+leds_aw99703
+mtk_disp_notify
 mtk_panel_ext
 dsi-panel-mot-tianma-nt36672c-649-fhdp-dphy-vdo-120hz
 mediatek-drm
@@ -23,6 +27,15 @@ leds-mtk-disp
 pwm-mtk-disp
 phy-mtk-tphy
 musb_hdrc
+phy-generic
+musb_boost
+musb_main
+mt6375
+tcpc_class
+tcpc_mt6375
+rt_pd_manager
+mtk_chg_type_det
+extcon-mtk-usb
 mtk-pmic-keys
 mtk-kpd
 i2c-mt65xx

@@ -7,6 +7,7 @@ test_device.py, test_kernel.py). If the PMAPORTS environment variable points
 at a pmaports checkout, deviceinfo keys are also checked against its
 deviceinfo_schema.toml.
 """
+import fnmatch
 import hashlib
 import os
 import re
@@ -121,7 +122,9 @@ def check_sources(pkgdir, label):
         if expected is None:
             report(False, f"{label}: {fname} has a sha512sums entry")
         elif expected == "RUN_PMBOOTSTRAP_CHECKSUM":
-            continue
+            # only remote sources may carry the placeholder
+            report(False, f"{label}: local file {fname} has a real sha512 "
+                          "(placeholder not allowed)")
         else:
             with open(path, "rb") as f:
                 actual = hashlib.sha512(f.read()).hexdigest()
@@ -156,6 +159,80 @@ def load_schema(pmaports):
             if spec.get("allow_device_variant_suffix"):
                 suffixable.add(name)
     return known, obsolete, suffixable
+
+
+BLOB_PATTERNS = ["*.bin", "*.fw", "*.img", "WIFI_RAM_CODE*", "soc2_2_*",
+                 "novatek_ts*", "*.ko"]
+
+
+def check_no_blobs():
+    """No firmware/binary blobs may be committed under linux/postmarketos."""
+    found = []
+    for dirpath, _, files in os.walk(PMOS):
+        for f in files:
+            if any(fnmatch.fnmatch(f, pat) for pat in BLOB_PATTERNS):
+                found.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
+    for f in sorted(found):
+        print("  blob-like file: " + f)
+    report(not found, "linux/postmarketos: no blob-like files (*.bin, *.fw, *.img, "
+                      "*.ko, WIFI_RAM_CODE*, soc2_2_*, novatek_ts*)")
+
+
+def check_preset(dv):
+    """Every 'enable <unit>' in a *.preset names a packaged, sourced unit."""
+    presets = sorted(f for f in os.listdir(DEV_DIR) if f.endswith(".preset"))
+    if not presets:
+        skip("device: no *.preset file in the package")
+        return
+    sources = [expand(s, dv) for s in word_list(dv.get("source", ""))]
+    names = {s.split("::")[0] if "::" in s else os.path.basename(s) for s in sources}
+    for preset in presets:
+        units = []
+        for line in read(os.path.join(DEV_DIR, preset)).splitlines():
+            m = re.match(r"^\s*enable\s+(\S+)\s*$", line)
+            if m:
+                units.append(m.group(1))
+        report(bool(units), f"{preset}: has enable lines ({len(units)})")
+        for unit in units:
+            report(os.path.isfile(os.path.join(DEV_DIR, unit)),
+                   f"{preset}: unit {unit} exists in the device package")
+            report(unit in names, f"{preset}: unit {unit} is listed in source=")
+
+
+def check_modules_initfs():
+    path = os.path.join(DEV_DIR, "modules-initfs")
+    if not os.path.isfile(path):
+        skip("device: no modules-initfs file")
+        return
+    lines = read(path).split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()  # trailing newline
+    blank = [i + 1 for i, ln in enumerate(lines)
+             if not ln.strip() or ln.lstrip().startswith("#")]
+    report(not blank, "modules-initfs: no blank or comment lines"
+           + (f" (lines {blank})" if blank else ""))
+    entries = [ln.strip() for ln in lines if ln.strip()
+               and not ln.lstrip().startswith("#")]
+    dups = sorted({e for e in entries if entries.count(e) > 1})
+    report(not dups, "modules-initfs: no duplicate entries"
+           + (f" ({', '.join(dups)})" if dups else ""))
+
+
+def check_kernel_tags(kv):
+    """Out-of-tree MotorolaMobilityLLC tarballs must follow $_tag."""
+    raw = [s for s in word_list(parse_apkbuild(
+        os.path.join(KRN_DIR, "APKBUILD")).get("source", ""))
+        if "MotorolaMobilityLLC" in s]
+    if not raw:
+        skip("kernel: no MotorolaMobilityLLC sources")
+        return
+    for src in raw:
+        report("$_tag" in src or "${_tag}" in src,
+               f"kernel APKBUILD: {src.split('::')[0]} uses $_tag")
+        url = expand(src, kv).split("::")[-1]
+        tags = re.findall(r"/archive/(?:refs/tags/)?(.+?)\.tar", url)
+        report(all(t == kv.get("_tag") for t in tags),
+               f"kernel APKBUILD: tarball URL tag matches _tag ({kv.get('_tag')})")
 
 
 def main():
@@ -209,8 +286,13 @@ def main():
            f"device APKBUILD: arch ({dv.get('arch')}) equals deviceinfo_arch "
            f"({info.get('deviceinfo_arch')})")
 
+    check_preset(dv)
+    check_modules_initfs()
+
     # kernel package
     kv = check_sources(KRN_DIR, "linux-motorola-devonf")
+    check_kernel_tags(kv)
+    check_no_blobs()
     report("pmb:cross-native" in kv.get("options", "").split(),
            "kernel APKBUILD: options has pmb:cross-native")
 

@@ -7,7 +7,7 @@
 maintainer="dmdhrumilmistry <56185972+dmdhrumilmistry@users.noreply.github.com>"
 pkgname=linux-motorola-devonf
 pkgver=5.10.240
-pkgrel=0
+pkgrel=1
 pkgdesc="Motorola moto g73 5G kernel (Motorola open source release)"
 arch="aarch64"
 _carch="arm64"
@@ -24,6 +24,7 @@ makedepends="
 	elfutils-dev
 	findutils
 	flex
+	kmod
 	linux-headers
 	lld18
 	llvm18
@@ -38,6 +39,12 @@ _tag="MMI-U1TNS34.82-12-7-26"
 _config="config-$_flavor.$arch"
 source="
 	$pkgname-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/kernel-mtk/archive/refs/tags/$_tag.tar.gz
+	motorola-kernel-modules-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/motorola-kernel-modules/archive/refs/tags/$_tag.tar.gz
+	vendor-mediatek-kernel_modules-connectivity-common-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-common/archive/refs/tags/$_tag.tar.gz
+	vendor-mediatek-kernel_modules-connectivity-connfem-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-connfem/archive/refs/tags/$_tag.tar.gz
+	vendor-mediatek-kernel_modules-connectivity-wlan-adaptor-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-wlan-adaptor/archive/refs/tags/$_tag.tar.gz
+	vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m/archive/refs/tags/$_tag.tar.gz
+	vendor-mediatek-kernel_modules-connectivity-bt-mt66xx-$_tag.tar.gz::https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-bt-mt66xx/archive/refs/tags/$_tag.tar.gz
 	$_config
 	0001-drm-mediatek-mtk_drm_crtc-do-not-pass-double-to-printk.patch
 "
@@ -60,6 +67,64 @@ prepare() {
 	default_prepare
 	# 5.10 already ships a working include/linux/compiler-gcc.h
 	REPLACE_GCCH=0 . downstreamkernel_prepare
+
+	# Android-style tree the out-of-tree modules expect ($TOP/kernel-5.10 ...)
+	top="$srcdir/top"
+	conn=vendor/mediatek/kernel_modules/connectivity
+	mkdir -p "$top/motorola/kernel" "$top/$conn/wlan/core" "$top/$conn/bt"
+	ln -sfn "$builddir" "$top/kernel-5.10"
+	ln -sfn "$srcdir/motorola-kernel-modules-$_tag" "$top/motorola/kernel/modules"
+	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-common-$_tag" "$top/$conn/common"
+	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-connfem-$_tag" "$top/$conn/connfem"
+	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-wlan-adaptor-$_tag" "$top/$conn/wlan/adaptor"
+	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m-$_tag" "$top/$conn/wlan/core/gen4m"
+	ln -sfn "$srcdir/vendor-mediatek-kernel_modules-connectivity-bt-mt66xx-$_tag" "$top/$conn/bt/mt66xx"
+
+	# The out-of-tree sources build with -Werror, which breaks on clang 18
+	find "$srcdir/motorola-kernel-modules-$_tag" \
+		"$srcdir"/vendor-mediatek-kernel_modules-connectivity-*-"$_tag" \
+		\( -name 'Makefile*' -o -name Kbuild -o -name '*.mk' \) \
+		-exec sed -i 's/-Werror-/-W/g;s/-Werror=/-W/g;s/-Werror//g' {} +
+}
+
+# _oot <dir> [make variables...]: run $_oot_target (plus $_oot_extra) for one
+# out-of-tree module directory, given relative to the Android-style tree.
+_oot() {
+	top="$srcdir/top"
+	dir="$1"
+	shift
+	make -C "$builddir" O="$_outdir" ARCH="$_carch" LLVM=1 LLVM_IAS=1 \
+		TOP="$top" ANDROID_BUILD_TOP="$top" M="$top/$dir" \
+		"$@" $_oot_target $_oot_extra
+}
+
+# Build order matters: later modules use the Module.symvers of earlier ones.
+_oot_all() {
+	top="$srcdir/top"
+	mot=motorola/kernel/modules
+	conn=vendor/mediatek/kernel_modules/connectivity
+	common="$top/$conn/common/Module.symvers"
+	adaptor="$top/$conn/wlan/adaptor/Module.symvers"
+	connfem="$top/$conn/connfem/Module.symvers"
+
+	_oot $mot/drivers/input/touchscreen/nova_0flash_mmi_v2
+	_oot $mot/drivers/regulator/ocp2138
+	_oot $mot/drivers/backlight/ktd3136
+	_oot $mot/drivers/backlight/aw99703
+	_oot $conn/common \
+		MTK_PLATFORM_WMT=mt6855 TARGET_BOARD_PLATFORM_WMT=mt6855
+	_oot $conn/connfem
+	_oot $conn/wlan/adaptor \
+		CONNAC_VER=1_0 MODULE_NAME=wmt_chrdev_wifi \
+		KBUILD_EXTRA_SYMBOLS="$common"
+	_oot $conn/wlan/core/gen4m \
+		CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6855 \
+		MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6855 MTK_ANDROID_WMT=y \
+		WIFI_IP_SET=1 MTK_ANDROID_EMI=y MTK_WLAN_SERVICE=yes \
+		KBUILD_EXTRA_SYMBOLS="$common $adaptor $connfem"
+	_oot $conn/bt/mt66xx/wmt \
+		BT_PLATFORM=connac1x LOG_TAG='[BT_Drv][wmt]' \
+		BT_ENABLE_LOW_POWER_DEBUG=y KBUILD_EXTRA_SYMBOLS="$common"
 }
 
 build() {
@@ -67,6 +132,8 @@ build() {
 	make O="$_outdir" ARCH="$_carch" LLVM=1 LLVM_IAS=1 \
 		KBUILD_BUILD_VERSION="$((pkgrel + 1))-postmarketOS" \
 		Image.gz modules mediatek/mt6855.dtb
+
+	_oot_target=modules _oot_extra="" _oot_all
 }
 
 package() {
@@ -78,6 +145,11 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1
 
+	_oot_target=modules_install \
+		_oot_extra="INSTALL_MOD_PATH=$pkgdir/usr INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra" \
+		_oot_all
+	depmod -b "$pkgdir"/usr "$(cat "$builddir/$_outdir/include/config/kernel.release")"
+
 	# "build" / "source" would point at the build host
 	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
 
@@ -85,9 +157,15 @@ package() {
 		"$pkgdir/boot/dtbs/mediatek/mt6855.dtb"
 }
 
-# The tarball checksum is filled in by `pmbootstrap checksum linux-motorola-devonf`
+# The tarball checksums are filled in by `pmbootstrap checksum linux-motorola-devonf`
 sha512sums="
 RUN_PMBOOTSTRAP_CHECKSUM  linux-motorola-devonf-MMI-U1TNS34.82-12-7-26.tar.gz
-b6ca9f434e762a620b08a888443bed2e8e163e7469c86c9fffdb5f400ccdfb9497bc45c61ce7e6e4160fabb9034017688e9b406631033dc162daa28c980d657a  config-motorola-devonf.aarch64
+RUN_PMBOOTSTRAP_CHECKSUM  motorola-kernel-modules-MMI-U1TNS34.82-12-7-26.tar.gz
+RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-common-MMI-U1TNS34.82-12-7-26.tar.gz
+RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-connfem-MMI-U1TNS34.82-12-7-26.tar.gz
+RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-wlan-adaptor-MMI-U1TNS34.82-12-7-26.tar.gz
+RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-wlan-core-gen4m-MMI-U1TNS34.82-12-7-26.tar.gz
+RUN_PMBOOTSTRAP_CHECKSUM  vendor-mediatek-kernel_modules-connectivity-bt-mt66xx-MMI-U1TNS34.82-12-7-26.tar.gz
+42dcc4506f5f14045b7e7fe4865d87acc73a3a53400c7376ae6f6bfba4ca8c48bb01a5d8b12ce994d26e3d938652957c7aa64a0bd9236b0ad726f7aefa299db2  config-motorola-devonf.aarch64
 5a141ca5685562843f1bf8d695dc52843f887ed8001cfe5b91679c32a54ace9be1895716f89d1e90030a7eb4e9386b61fb738557073361cd01e28b259a76e16c  0001-drm-mediatek-mtk_drm_crtc-do-not-pass-double-to-printk.patch
 "

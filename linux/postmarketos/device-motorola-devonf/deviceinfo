@@ -12,6 +12,7 @@ deviceinfo_arch="aarch64"
 
 # Device related
 deviceinfo_chassis="handset"
+deviceinfo_drm="true"
 deviceinfo_getty="ttyS0;921600"
 
 # Bootloader related
@@ -30,3 +31,7 @@ deviceinfo_flash_fastboot_partition_rootfs="userdata"
 deviceinfo_flash_fastboot_partition_vbmeta="vbmeta"
 deviceinfo_rootfs_image_sector_size="4096"
 deviceinfo_flash_sparse="true"
+
+# Dynamic partitions (super holds vendor_a/b etc.); repeated for slots a and b
+deviceinfo_super_partitions="/dev/disk/by-partlabel/super /dev/disk/by-partlabel/super"
+

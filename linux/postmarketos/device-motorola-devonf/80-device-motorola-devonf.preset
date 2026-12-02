@@ -1,0 +1,3 @@
+enable devonf-stock-partitions.service
+enable devonf-wmt-launcher.service
+enable devonf-wlan.service

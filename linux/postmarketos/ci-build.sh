@@ -14,6 +14,8 @@
 #   linux-motorola-devonf-*.apk, device-motorola-devonf-*.apk (aarch64)
 #   devonf-pmos-UI-rootfs.img.xz   (absent when image creation is impossible)
 #   devonf-pmos-boot.img, devonf-pmos-vendor_boot.img (if produced)
+#   devonf-pmos-vendor_boot-debug.img: the same with ' pmos.debug-shell rd.info'
+#     appended to the vendor cmdline (initramfs debug shell + verbose init)
 # and, not as a release asset, ../pmos-meta/APKBUILD.linux-motorola-devonf
 # (the kernel APKBUILD with the real tarball checksum).
 #
@@ -23,6 +25,9 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVICE="motorola-devonf"
+# Extra tools for hardware bring-up, installed in the image.
+EXTRA_PKGS="postmarketos-mkinitfs-hook-debug-shell,iw,wpa_supplicant,evtest,libdrm-tests,alsa-utils,i2c-tools"
+DEBUG_CMDLINE_EXTRA="pmos.debug-shell rd.info"
 
 die() {
     echo "error: $*" >&2
@@ -84,10 +89,10 @@ cp "$APORTS/device/downstream/linux-motorola-devonf/APKBUILD" \
 # Image creation needs loop devices, which may be missing; fall back to only
 # setting up the rootfs chroot (boot.img is still generated in it).
 HAVE_IMAGE=1
-if ! pmb install --password 147147 --zap; then
+if ! pmb install --password 147147 --zap --add "$EXTRA_PKGS"; then
     echo "warning: image creation failed; retrying with --no-image" >&2
     HAVE_IMAGE=0
-    pmb install --password 147147 --zap --no-image
+    pmb install --password 147147 --zap --no-image --add "$EXTRA_PKGS"
 fi
 
 # Blob guard: no proprietary firmware package may be in the rootfs.
@@ -97,6 +102,16 @@ grep -qx 'postmarketos-base' <<<"$installed" \
 if bad="$(grep -E '^(linux-firmware|firmware-)' <<<"$installed")"; then
     echo "$bad" >&2
     die "firmware packages found in the rootfs (blobs must not be shipped)"
+fi
+
+# Blob guard, part 2: no firmware files except the (public) regulatory.db.
+fw_files="$(pmb chroot --output stdout -r -- sh -c \
+    'find /lib/firmware /usr/lib/firmware -type f -o -type l 2>/dev/null' \
+    | tr -d '\r' | grep -E '^/(usr/)?lib/firmware/' || true)"
+if bad="$(grep -Ev '/regulatory\.db(\.p7s)?(\.[a-z0-9]+)?$' <<<"$fw_files")" \
+    && [[ -n "$bad" ]]; then
+    echo "$bad" >&2
+    die "firmware files found in the rootfs (blobs must not be shipped)"
 fi
 
 EXPORT_DIR="$(mktemp -d)"
@@ -136,6 +151,31 @@ if sudo test -e "$EXPORT_DIR/vendor_boot.img"; then
 fi
 
 sudo chown -R "$(id -u):$(id -g)" "$OUTDIR" "$META_DIR"
+
+# Debug variant of vendor_boot: extend the vendor cmdline, keep all else.
+VB="$OUTDIR/devonf-pmos-vendor_boot.img"
+if [[ -f "$VB" ]]; then
+    "$HERE/../../scripts/fetch-tools.sh" --quiet
+    MKBOOTIMG_DIR="${TOOLS:-$HERE/../../src/tools}/mkbootimg"
+    UNPACK_DIR="$(mktemp -d)"
+    trap 'rm -rf "$EXPORT_DIR" "$UNPACK_DIR"' EXIT
+    vb_args=()
+    while IFS= read -r -d '' a; do
+        vb_args+=("$a")
+    done < <(python3 "$MKBOOTIMG_DIR/unpack_bootimg.py" --boot_img "$VB" \
+        --out "$UNPACK_DIR" --format=mkbootimg -0)
+    replaced=0
+    for ((i = 0; i < ${#vb_args[@]}; i++)); do
+        if [[ "${vb_args[i]}" == "--vendor_cmdline" ]]; then
+            vb_args[i + 1]="${vb_args[i + 1]} $DEBUG_CMDLINE_EXTRA"
+            replaced=1
+            break
+        fi
+    done
+    [[ "$replaced" -eq 1 ]] || die "no --vendor_cmdline in the unpacked vendor_boot"
+    python3 "$MKBOOTIMG_DIR/mkbootimg.py" "${vb_args[@]}" \
+        --vendor_boot "$OUTDIR/devonf-pmos-vendor_boot-debug.img"
+fi
 
 echo "Output:"
 ls -l "$OUTDIR" "$META_DIR"
