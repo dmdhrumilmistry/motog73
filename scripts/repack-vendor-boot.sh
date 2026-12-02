@@ -12,12 +12,15 @@
 # and only replaces (or adds) the RECOVERY-type fragment.
 #
 # Usage:
-#   repack-vendor-boot.sh -s stock_vendor_boot.img -r <recovery> -o out.img
+#   repack-vendor-boot.sh -s stock_vendor_boot.img -r <recovery> [-a "ARGS"] -o out.img
 #   repack-vendor-boot.sh -e OUT -r vendor_boot.img
 #
 #   <recovery> can be:
 #     * a recovery ramdisk (.cpio, .cpio.lz4, .cpio.gz), or
 #     * a vendor_boot.img produced by a TWRP build (its recovery fragment is used)
+#
+#   -a ARGS appends ARGS to the stock vendor command line (e.g. to add a
+#   kernel argument without rebuilding anything else).
 #
 #   -e OUT only extracts the RECOVERY fragment (type 2) of the vendor_boot
 #   given with -r into the file OUT (-s and -o are not needed in this mode).
@@ -27,15 +30,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOLS="${TOOLS:-$ROOT/src/tools}"
 
-STOCK="" RECOVERY="" OUTPUT="" EXTRACT=""
+STOCK="" RECOVERY="" OUTPUT="" EXTRACT="" APPEND=""
 usage() {
     sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
 }
-while getopts "s:r:o:e:h" opt; do
+while getopts "s:r:o:e:a:h" opt; do
     case "$opt" in
         s) STOCK="$(realpath "$OPTARG")" ;;
         r) RECOVERY="$(realpath "$OPTARG")" ;;
         o) OUTPUT="$(realpath -m "$OPTARG")" ;;
+        a) APPEND="$OPTARG" ;;
         e) EXTRACT="$(realpath -m "$OPTARG")" ;;
         h) usage; exit 0 ;;
         *) usage; exit 1 ;;
@@ -115,6 +119,7 @@ read_args "$STOCK" "$WORK/stock" stock_args
 # Rebuild the argument list, swapping the RECOVERY fragment (type 2).
 new_args=()
 replaced=0
+have_cmdline=0
 pending_type=""
 for ((i = 0; i < ${#stock_args[@]}; i++)); do
     a="${stock_args[i]}"
@@ -129,10 +134,19 @@ for ((i = 0; i < ${#stock_args[@]}; i++)); do
                 new_args+=("$a" "${stock_args[i+1]}")
             fi
             pending_type=""; i=$((i + 1)) ;;
+        --vendor_cmdline)
+            have_cmdline=1
+            cmdline="${stock_args[i+1]}"
+            [[ -n "$APPEND" ]] && cmdline="${cmdline:+$cmdline }$APPEND"
+            new_args+=("$a" "$cmdline"); i=$((i + 1)) ;;
         *)
             new_args+=("$a") ;;
     esac
 done
+
+if [[ -n "$APPEND" && "$have_cmdline" == 0 ]]; then
+    new_args+=(--vendor_cmdline "$APPEND")
+fi
 
 if [[ "$replaced" == 0 ]]; then
     echo ">> Stock image has no recovery fragment, appending one"

@@ -1,0 +1,37 @@
+# Shared Halium tooling
+
+Files shared by the Droidian and Ubuntu Touch ports of the moto g73 5G.
+See [docs/halium.md](../docs/halium.md) for the background and pitfalls.
+
+| Path | Purpose |
+|---|---|
+| `boot-layout.env` | Header v4 boot image layout (offsets, page size, OS version, 64 MiB limit) |
+| `scripts/mkbootimg-halium.sh` | Build a v4 `boot.img` from kernel + Halium ramdisk |
+| `scripts/stock-boot-info.sh` | Read cmdlines / OS version from the stock images (local only) |
+| `scripts/check-kmi.sh` | Compare Module.symvers CRCs, or stock modules against a kernel build |
+| `scripts/check-image-blobs.sh` | Fail if an image contains firmware blobs or non-free packages (root) |
+| `common/` | Files installed by both distros, laid out at their install paths |
+
+## Scripts
+
+```
+mkbootimg-halium.sh -k Image.gz -r ramdisk(.gz|.lz4) -c "cmdline" -o boot.img [-e stock-info.env]
+stock-boot-info.sh <stock boot.img> [<stock vendor_boot.img>] > stock-info.env
+check-kmi.sh [--strict] --symvers A B
+check-kmi.sh [--strict] --modules DIR --symvers B
+check-image-blobs.sh <image>            # root; ext4, sparse or Droidian LVM userdata
+```
+
+`stock-info.env` and `*.local.env` hold the board command line of your own
+device and must never be committed.
+
+## common/
+
+| File | Purpose |
+|---|---|
+| `usr/libexec/devonf-halium/wlan-enable.sh` + `devonf-wlan-enable.service` | Wait for `/dev/wmtWifi`, optional NVRAM write, power Wi-Fi on. Never fatal. NVRAM file is only used if `DEVONF_WIFI_NVRAM` is set in `/etc/default/devonf-halium` |
+| `usr/libexec/devonf-halium/firmware-path.sh` + `devonf-firmware-path.service` | Point the firmware loader at `/vendor/firmware` |
+| `usr/libexec/devonf-halium/mark-boot-successful.sh` + `devonf-mark-boot-successful.service` | `bootctl mark-boot-successful` inside the Android container, if present |
+| `etc/NetworkManager/conf.d/devonf-unmanaged.conf` | Keep NetworkManager off `p2p0`, `ap0`, `wlan1` |
+
+All of this is untested on hardware and has to be verified on a device.

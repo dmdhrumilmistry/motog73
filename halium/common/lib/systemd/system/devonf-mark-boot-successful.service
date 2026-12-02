@@ -1,0 +1,13 @@
+[Unit]
+Description=Mark the boot as successful for the Android slot logic
+After=lxc@android.service
+Wants=lxc@android.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sleep 30
+ExecStart=/usr/libexec/devonf-halium/mark-boot-successful.sh
+
+[Install]
+WantedBy=multi-user.target

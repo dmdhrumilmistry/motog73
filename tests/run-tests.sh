@@ -91,6 +91,30 @@ cmp -s ub/ramdisk rec1.lz4 || fail "ramdisk changed"
 grep -q "os patch level: 2025-09" infob.txt || fail "patch level lost"
 ok "repack-boot swaps kernel and keeps header fields"
 
+# 5b. -a appends to the boot cmdline (and adds one if the stock image has none).
+"${MKBOOTIMG[@]}" --header_version 4 --kernel k1 --ramdisk rec1.lz4 --cmdline "stock=1 x=y" \
+    --os_version 14.0.0 --output stock_boot_cmd.img
+"$ROOT/scripts/repack-boot.sh" -s stock_boot_cmd.img -k k2 -a "console=tty0 foo=bar" -o boot3.img >/dev/null
+"${UNPACK[@]}" --boot_img boot3.img --out ub3 > infob3.txt
+grep -q "command line args: stock=1 x=y console=tty0 foo=bar$" infob3.txt || fail "-a did not append to boot cmdline"
+cmp -s ub3/kernel k2 || fail "kernel not replaced with -a"
+"$ROOT/scripts/repack-boot.sh" -s stock_boot.img -k k2 -a "only=this" -o boot4.img >/dev/null
+"${UNPACK[@]}" --boot_img boot4.img --out ub4 > infob4.txt
+grep -q "command line args: only=this$" infob4.txt || fail "-a did not set cmdline on image without one"
+ok "repack-boot -a appends to the command line"
+
+# 5c. -a appends to the vendor cmdline, other data stays intact.
+"$ROOT/scripts/repack-vendor-boot.sh" -s stock_vendor_boot.img -r rec1.lz4 -a "extra=1 other=2" -o vb3.img >/dev/null
+"${UNPACK[@]}" --boot_img vb3.img --out u3 > info3.txt
+grep -q "vendor command line args: bootopt=64S3,32N2,64N2 extra=1 other=2$" info3.txt \
+    || fail "-a did not append to vendor cmdline"
+cmp -s u3/dtb dtb || fail "dtb changed with -a"
+grep -q "name: recovery" info3.txt || fail "recovery fragment missing with -a"
+"$ROOT/scripts/repack-vendor-boot.sh" -s vb1.img -r rec1.lz4 -o vb4.img >/dev/null
+"${UNPACK[@]}" --boot_img vb4.img --out u4 > info4.txt
+grep -q "vendor command line args: bootopt=64S3,32N2,64N2$" info4.txt || fail "cmdline changed without -a"
+ok "repack-vendor-boot -a appends to the vendor command line"
+
 # 6. flashfile.xml parsing, MD5 checks and --keep-data.
 mkdir fw
 echo a > fw/boot.img

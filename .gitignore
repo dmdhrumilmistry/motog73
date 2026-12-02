@@ -44,3 +44,10 @@ src/
 upload/
 pmos-meta/
 dist-upload/
+
+# Halium local build inputs and generated trees
+stock-info.env
+*.local.env
+kernel-info.local.mk
+ubuntu-touch/build/
+ota/
