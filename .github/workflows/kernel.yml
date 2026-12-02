@@ -8,7 +8,7 @@ on:
         type: string
         default: MMI-U1TNS34.82-12-7-26
       flavor:
-        description: "Config fragment: none, g73open or postmarketos"
+        description: "Config fragment: none, g73open, postmarketos or halium"
         type: string
         default: g73open
   workflow_call:
@@ -17,6 +17,9 @@ on:
       kernel_release:
         description: Kernel release string of the built kernel
         value: ${{ jobs.build.outputs.kernel_release }}
+      artifact_name:
+        description: Name of the uploaded artifact (devonf-kernel-halium for the halium flavor)
+        value: ${{ jobs.build.outputs.artifact_name }}
 
 permissions:
   contents: read
@@ -27,6 +30,7 @@ jobs:
     timeout-minutes: 345
     outputs:
       kernel_release: ${{ steps.package.outputs.kernel_release }}
+      artifact_name: ${{ steps.package.outputs.artifact_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +65,7 @@ jobs:
           case "$FLAVOR" in
             g73open)      extra=-g ;;
             postmarketos) extra=-p ;;
+            halium)       extra=-H ;;
             *)            extra= ;;
           esac
           # shellcheck disable=SC2086
@@ -73,20 +78,28 @@ jobs:
         id: package
         env:
           OUT: /mnt/build/out
+          FLAVOR: ${{ inputs.flavor || 'g73open' }}
         run: |
+          if [ "$FLAVOR" = halium ]; then
+            echo "artifact_name=devonf-kernel-halium" >> "$GITHUB_OUTPUT"
+          else
+            echo "artifact_name=devonf-kernel" >> "$GITHUB_OUTPUT"
+          fi
           mkdir dist-upload
           tar -C "$OUT/dist/modules" -cJf dist-upload/devonf-kernel-modules.tar.xz lib
           cp "$OUT/dist/Image.gz"        dist-upload/devonf-kernel-Image.gz
           cp "$OUT/dist/mt6855.dtb"      dist-upload/devonf-kernel-mt6855.dtb
           cp "$OUT/dist/config"          dist-upload/devonf-kernel-config
           cp "$OUT/dist/kernel.release"  dist-upload/devonf-kernel.release
+          cp "$OUT/dist/Module.symvers"  dist-upload/devonf-kernel-Module.symvers
+          cp "$OUT/dist/System.map"      dist-upload/devonf-kernel-System.map
           echo "kernel_release=$(tr -d '\n' < dist-upload/devonf-kernel.release)" >> "$GITHUB_OUTPUT"
           ls -lh dist-upload
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: devonf-kernel
+          name: ${{ steps.package.outputs.artifact_name }}
           path: dist-upload/*
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 30 }}
           if-no-files-found: error

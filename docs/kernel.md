@@ -49,6 +49,33 @@ in parallel with much less memory. LTO mode does not change the module ABI,
 and CFI stays on. The GitHub Actions builds use `-L`, because a free runner
 has only 16 GB.
 
+## Halium flavor (Droidian and Ubuntu Touch)
+
+```sh
+kernel/build-kernel.sh -c src/clang-r416183b -L -H
+```
+
+`-H` merges [`configs/halium.config`](../kernel/configs/halium.config) (the
+options Droidian's and Ubuntu Touch's Halium container needs: SysV IPC,
+namespaces, cgroups, squashfs, extra binder devices, AppArmor, VT, and a
+`CONFIG_CMDLINE` with the shared boot options) and builds with an empty
+`LOCALVERSION`. The CI flavor `halium` uploads the artifact
+`devonf-kernel-halium`; other flavors upload `devonf-kernel`. Every build also
+ships `Module.symvers` and `System.map` (in `dist/`).
+
+**KMI compatibility:** the stock vendor modules must still load on this kernel.
+Options that change struct layouts can change module CRCs and make the modules
+fail to load with "disagrees about version of symbol". Compare
+`Module.symvers` of a `halium` build with a `g73open` build (CRC column);
+any difference in a symbol the stock modules use is a break. Options in
+`halium.config` that are new compared to the stock config and may affect
+layouts: `SYSVIPC`, `IPC_NS`, `USER_NS`, `PID_NS`, `CGROUP_DEVICE`, `VT`,
+`SECURITY_APPARMOR`, `SECURITY_PATH`. Options already enabled in the stock
+config (`NAMESPACES`, `UTS_NS`, `NET_NS`, `MEMCG_KMEM`, `BLK_CGROUP`,
+`CPUSETS`) do not change anything. `ARM64_BTI` is disabled to match the
+Halium userspace; it does not change CRCs. `DEVPTS_MULTIPLE_INSTANCES` does
+not exist in 5.10 and is left as a comment.
+
 ## Full source tree (with out-of-tree modules)
 
 Wi-Fi, Bluetooth, GPS, GPU, touch and other Motorola drivers live in separate
