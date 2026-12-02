@@ -1,0 +1,13 @@
+[Unit]
+Description=moto g73 vibrator force-feedback bridge (uinput)
+After=systemd-modules-load.service systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStartPre=-/sbin/modprobe regulator-vibrator
+ExecStart=/usr/libexec/devonf/devonf-vibrator
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

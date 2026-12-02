@@ -1,0 +1,11 @@
+[Unit]
+Description=moto g73 SCP sensor hub modules (hf_manager, devonf_hf_iio)
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/sbin/modprobe -a sensorhub devonf_hf_iio
+
+[Install]
+WantedBy=multi-user.target
