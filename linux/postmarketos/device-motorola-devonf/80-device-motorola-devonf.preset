@@ -1,3 +1,7 @@
 enable devonf-stock-partitions.service
 enable devonf-wmt-launcher.service
 enable devonf-wlan.service
+enable devonf-bluetooth.service
+enable devonf-audio.service
+enable devonf-vibrator.service
+enable devonf-sensors.service

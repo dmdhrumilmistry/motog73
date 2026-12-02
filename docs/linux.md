@@ -51,9 +51,13 @@ column says what the image tries to do; the last column says how to check it.
 | USB gadget / OTG, Type-C | MUSB + MT6375 TCPC modules in the initramfs | USB networking works |
 | Buttons | `mtk-pmic-keys`, `mtk-kpd` | `evtest` |
 | Wi-Fi | WMT launcher + `wlan_drv_gen4m_6855` + stock firmware and NVRAM | `iw dev`, `iw dev wlan0 scan`, `nmcli dev wifi` |
-| Bluetooth | `bt_drv_connac1x` exposes `/dev/stpbt` (MediaTek char device, not HCI) | `ls -l /dev/stpbt`. Desktop Bluetooth (BlueZ) needs an HCI bridge that does not exist yet. |
-| Battery / charging info | In-tree MT6375 drivers, untested | `ls /sys/class/power_supply` |
-| Audio | No. MediaTek audio needs the proprietary Android audio HAL and DSP firmware. | `aplay -l` shows what the kernel exposes |
+| Bluetooth | `mtk-bt-vhci` bridges the MediaTek `/dev/stpbt` device to BlueZ as `hci0`; BD address from the stock nvdata partition | `bluetoothctl show`, `journalctl -u devonf-bluetooth`, `btmon`. Headset call audio (HFP/SCO) is not supported. |
+| Battery / charging info | In-tree MT6375 charger; the fuel gauge uses MediaTek's GPL in-kernel algorithm (kernel patch 0002) instead of the closed-source daemon | `cat /sys/class/power_supply/battery/capacity`, `dmesg \| grep -i gauge` |
+| Vibration | `devonf-vibrator` turns the vibrator into a force-feedback input device for feedbackd | `fbcli -E phone-incoming-call` |
+| Sensors (accelerometer, light, proximity) | `devonf_hf_iio` kernel module exposes the SCP sensor hub to iio-sensor-proxy (experimental) | `devonf-hfm-dump`, `monitor-sensor` |
+| Flashlight | Command-line only (`devonf-torch on\|off`); no UI toggle | `devonf-torch on` |
+| Notification LED | No (the phone most likely has none) | |
+| Audio | Best effort: in-tree MT6855/MT6369 drivers, AW87xxx speaker amplifiers with their tuning file read from the stock vendor partition, and an ALSA UCM profile derived from the kernel sources. Routing is unverified, so the speaker may stay silent until it is tuned on hardware. No call audio. | `aplay -l`, `speaker-test -c2`, then send the output of `devonf-audio-dump` |
 | GPU acceleration | No. The IMG BXM GPU has no open-source userspace driver for this kernel; rendering is done in software. | |
 | Modem (calls, SMS, data), camera, fingerprint, GPS | No. These need proprietary Android HALs. A libhybris-based distribution (Droidian/Halium) would be the route. | |
 
@@ -153,7 +157,7 @@ numbers, MAC addresses, IMEI and Wi-Fi network names from logs before sharing.
    ```sh
    dmesg > dmesg.txt
    journalctl -b > journal.txt
-   systemctl status devonf-stock-partitions devonf-wmt-launcher devonf-wlan
+   systemctl status 'devonf-*'
    ls /sys/fs/pstore     # kernel log of the previous boot, if it crashed
    ```
 
@@ -162,8 +166,17 @@ numbers, MAC addresses, IMEI and Wi-Fi network names from logs before sharing.
 6. **Touch and buttons:** `evtest`, then pick the touchscreen or key device.
 7. **Wi-Fi:** `iw dev`, then `iw dev wlan0 scan | grep SSID`. Connect with
    `nmcli dev wifi connect <name> --ask`.
-8. **Bluetooth:** `ls -l /dev/stpbt`.
-9. **Firmware source:** `ls /run/stock/vendor/firmware` and
+8. **Bluetooth:** `bluetoothctl show`, then `bluetoothctl scan on`.
+   If the address looks wrong, compare it with Android's and set `BDADDR`
+   or `BDADDR_ORDER=asis` in `/etc/default/devonf-bt`.
+9. **Audio:** `aplay -l` and `speaker-test -c2 -t wav`. Then run
+   `sudo devonf-audio-dump` and send the tarball privately: it contains
+   configuration files from your phone and must never be committed here.
+10. **Battery, vibration, sensors, flashlight:**
+    `cat /sys/class/power_supply/battery/capacity`,
+    `fbcli -E phone-incoming-call`, `sudo devonf-hfm-dump`,
+    `monitor-sensor`, `sudo devonf-torch on`.
+11. **Firmware source:** `ls /run/stock/vendor/firmware` and
    `cat /sys/module/firmware_class/parameters/path`.
 
 If Wi-Fi does not start, the launcher log
