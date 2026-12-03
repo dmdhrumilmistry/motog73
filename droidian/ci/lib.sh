@@ -76,6 +76,12 @@ install_build_deps() {
     pkg="$(head -n 1 debian/changelog | awk '{ print $1 }')"
     install_droidian_keyring
     apt-get update -q
+    # The container image on quay.io is old: bring it (both architectures it
+    # has enabled) up to date first, otherwise installing current build
+    # dependencies runs into partial upgrades the resolver cannot solve.
+    DEBIAN_FRONTEND=noninteractive apt-get -q -y \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        full-upgrade
     mk-build-deps --remove --install \
         --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \
         debian/control
