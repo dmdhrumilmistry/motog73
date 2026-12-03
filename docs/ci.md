@@ -12,7 +12,9 @@ yet.
 | `kernel.yml` | manual dispatch, reusable | about 2.5 to 3.5 h | Artifact `devonf-kernel`: `devonf-kernel-Image.gz`, `devonf-kernel-mt6855.dtb`, `devonf-kernel-modules.tar.xz`, `devonf-kernel-config`, `devonf-kernel.release` |
 | `twrp.yml` | manual dispatch, reusable | long (builds the kernel too) | Artifact `devonf-twrp`: `devonf-twrp-recovery-ramdisk.cpio.lz4`, `devonf-twrp-vendor_boot-raw-DO-NOT-FLASH.img` |
 | `postmarketos.yml` | manual dispatch, reusable | long | Artifact `devonf-pmos`: kernel and device apks, `devonf-pmos-<ui>-rootfs.img.xz`, `devonf-pmos-boot.img`, possibly `devonf-pmos-vendor_boot.img`. Artifact `devonf-pmos-meta`: APKBUILD with the real tarball checksum, for maintainers |
-| `build.yml` | pull requests (see below), manual dispatch | all of the above | Build only: workflow artifacts, never a release |
+| `droidian.yml` | manual dispatch, reusable | kernel + about 1 to 1.5 h (arm64 runners) | Artifacts `devonf-droidian-kernel-debs`, `devonf-droidian-adaptation-debs`, `devonf-droidian` (fastboot zip, `boot.img`, `vbmeta.img`, `SHA256SUMS`) |
+| `ubuntu-touch.yml` | manual dispatch, reusable | kernel + about 30 min | Artifact `devonf-ubuntu-touch` (`boot.img`, `vbmeta-disabled.img`, `ubuntu.img.zst`, `device_devonf.tar.xz`, `SHA256SUMS`) |
+| `build.yml` | pull requests (see below), manual dispatch | all of the above | Build only: workflow artifacts, never a release. Also builds the `halium` kernel flavor (`devonf-kernel-halium`) and reports module ABI (KMI) differences against the stock-config kernel in the job summary |
 | `release.yml` | tag push `v*`, manual dispatch with `release_tag` | all of the above | Prerelease (tag) or draft release (dispatch) with all assets |
 | `publish-release.yml` | manual dispatch with `tag` | seconds | Publishes a draft from `release.yml`; GitHub creates the tag |
 | `rom.yml` | manual dispatch | many hours | LineageOS artifact, self-hosted runner only, never released |

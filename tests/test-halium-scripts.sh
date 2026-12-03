@@ -156,6 +156,78 @@ else
     fi
 fi
 
+# 9. vendor-boot-modules: swap stock modules for ours and regenerate the lists.
+mkdir -p vbm/ours/lib/modules/5.10.240/kernel/drivers vbm/ours/lib/modules/5.10.240/extra
+mkdir -p vbm/ours/lib/modules/5.10.240/kernel/lib
+for m in kernel/drivers/a kernel/drivers/b-x kernel/lib/dep1 extra/wifi; do
+    echo "our $m" > "vbm/ours/lib/modules/5.10.240/$m.ko"
+done
+cat > vbm/ours/lib/modules/5.10.240/modules.dep <<'DEP'
+kernel/drivers/a.ko: kernel/lib/dep1.ko
+kernel/drivers/b-x.ko:
+kernel/lib/dep1.ko:
+extra/wifi.ko: kernel/drivers/a.ko kernel/lib/dep1.ko
+DEP
+printf 'alias of:N*C*Ca a\nalias pci:v1 b_x\nalias pci:v2 gone\n' > vbm/ours/lib/modules/5.10.240/modules.alias
+tar -C vbm/ours -cJf vbm-modules.tar.xz lib
+
+mkdir -p vbm/stock/lib/modules vbm/stock/first_stage_ramdisk
+for m in a b_x gone; do echo "stock $m" > "vbm/stock/lib/modules/$m.ko"; done
+printf 'a.ko\nb_x.ko\ngone.ko\n' > vbm/stock/lib/modules/modules.load
+printf 'b_x.ko\ngone.ko\n' > vbm/stock/lib/modules/modules.load.recovery
+printf '/lib/modules/a.ko:\n/lib/modules/b_x.ko:\n/lib/modules/gone.ko:\n' > vbm/stock/lib/modules/modules.dep
+printf 'alias old a\n' > vbm/stock/lib/modules/modules.alias
+printf 'softdep a pre: gone\nsoftdep b_x pre: a\n' > vbm/stock/lib/modules/modules.softdep
+echo "fstab" > vbm/stock/first_stage_ramdisk/fstab
+mkcpio() { (cd "$1" && find . | cpio -o -H newc --quiet | lz4 -l -q -c); }
+mkcpio vbm/stock > vbm-stock.lz4
+mkdir vbm/rec && echo rec > vbm/rec/marker
+mkcpio vbm/rec > vbm-rec.lz4
+"${MKBOOTIMG[@]}" --header_version 4 --pagesize 4096 --dtb dtb --vendor_cmdline "bootopt=64S3,32N2,64N2" \
+    --ramdisk_type platform --ramdisk_name "" --vendor_ramdisk_fragment vbm-stock.lz4 \
+    --ramdisk_type recovery --ramdisk_name recovery --vendor_ramdisk_fragment vbm-rec.lz4 \
+    --vendor_boot vbm-stock.img
+"$H/vendor-boot-modules.sh" vbm-stock.img vbm-modules.tar.xz vbm-out.img > vbm.log \
+    || { cat vbm.log >&2; fail "vendor-boot-modules failed"; }
+"${UNPACK[@]}" --boot_img vbm-out.img --out vbu > vbinfo.txt
+cmp -s vbu/dtb dtb || fail "vendor-boot-modules changed the dtb"
+grep -q "bootopt=64S3,32N2,64N2" vbinfo.txt || fail "vendor-boot-modules lost the vendor cmdline"
+grep -q "name: recovery" vbinfo.txt || fail "vendor-boot-modules lost the recovery fragment"
+cmp -s vbu/vendor_ramdisk01 vbm-rec.lz4 || fail "vendor-boot-modules changed the recovery fragment"
+mkdir vbu/rd && (cd vbu/rd && lz4 -dc ../vendor_ramdisk00 | cpio -id --quiet)
+md=vbu/rd/lib/modules
+[[ "$(cat $md/a.ko)" == "our kernel/drivers/a" ]] || fail "a.ko not replaced"
+[[ "$(cat $md/b_x.ko)" == "our kernel/drivers/b-x" ]] || fail "b_x.ko (b-x.ko in our set) not replaced"
+[[ ! -e $md/gone.ko ]] || fail "module without counterpart kept"
+[[ "$(cat $md/dep1.ko)" == "our kernel/lib/dep1" ]] || fail "dependency not added"
+[[ ! -e $md/wifi.ko ]] || fail "unrelated module of ours added"
+[[ "$(cat $md/modules.load)" == "$(printf 'dep1.ko\na.ko\nb_x.ko')" ]] || fail "modules.load wrong: $(cat $md/modules.load)"
+[[ "$(cat $md/modules.load.recovery)" == "b_x.ko" ]] || fail "modules.load.recovery wrong"
+[[ "$(cat $md/modules.dep)" == "$(printf '/lib/modules/a.ko: /lib/modules/dep1.ko\n/lib/modules/b_x.ko:\n/lib/modules/dep1.ko:')" ]] \
+    || fail "modules.dep wrong: $(cat $md/modules.dep)"
+[[ "$(cat $md/modules.alias)" == "$(printf 'alias of:N*C*Ca a\nalias pci:v1 b_x')" ]] || fail "modules.alias wrong"
+[[ "$(cat $md/modules.softdep)" == "softdep b_x pre: a" ]] || fail "modules.softdep wrong"
+[[ "$(cat vbu/rd/first_stage_ramdisk/fstab)" == fstab ]] || fail "other ramdisk content lost"
+grep -q "gone.ko" vbm.log || fail "dropped module not reported"
+if "$H/vendor-boot-modules.sh" vbm-stock.img vbm-modules.tar.xz vbm-stock.img 2>/dev/null; then
+    fail "vendor-boot-modules accepted output == input"
+fi
+if "$H/vendor-boot-modules.sh" rd.cpio.lz4 vbm-modules.tar.xz vbm-bad.img 2>/dev/null; then
+    fail "vendor-boot-modules accepted a non vendor_boot image"
+fi
+"$H/vendor-boot-modules.sh" --help | grep -q "Usage:" || fail "--help missing"
+# relative modules.dep entries keep their format
+printf 'a.ko:\nb_x.ko:\ngone.ko:\n' > vbm/stock/lib/modules/modules.dep
+mkcpio vbm/stock > vbm-stock2.lz4
+"${MKBOOTIMG[@]}" --header_version 4 --pagesize 4096 --dtb dtb --ramdisk_type platform --ramdisk_name "" \
+    --vendor_ramdisk_fragment vbm-stock2.lz4 --vendor_boot vbm-stock2.img
+"$H/vendor-boot-modules.sh" vbm-stock2.img vbm-modules.tar.xz vbm-out2.img >/dev/null
+"${UNPACK[@]}" --boot_img vbm-out2.img --out vbu2 >/dev/null
+mkdir vbu2/rd && (cd vbu2/rd && lz4 -dc ../vendor_ramdisk00 | cpio -id --quiet)
+[[ "$(cat vbu2/rd/lib/modules/modules.dep)" == "$(printf 'a.ko: dep1.ko\nb_x.ko:\ndep1.ko:')" ]] \
+    || fail "relative modules.dep format not kept"
+ok "vendor-boot-modules swaps modules, drops/adds modules and rewrites modules.dep and lists"
+
 # 8. common files: scripts are valid sh, units reference existing scripts.
 for s in "$ROOT"/halium/common/usr/libexec/devonf-halium/*.sh; do
     sh -n "$s" || fail "syntax error in $s"

@@ -1,0 +1,132 @@
+# Builds the Droidian (Halium 14 / API 34) fastboot-flashable image for the
+# moto g73 5G with the upstream droidian-images pipeline.
+#
+#   kernel          builds the shared "halium" kernel (skipped when kernel_artifact is given)
+#   kernel-debs     packages it as linux-image-*/linux-bootimage-* (Droidian build container)
+#   adaptation-debs builds adaptation-motorola-devonf(-configs) (Droidian build container)
+#   image           debos in the rootfs-builder container, blob check, upload
+#
+# Everything runs on GitHub's arm64 runners, like Droidian's own CI. See
+# docs/droidian.md and droidian/ci/*.sh.
+name: Droidian build
+
+on:
+  workflow_dispatch:
+    inputs: &inputs
+      kernel_artifact:
+        description: Kernel artifact to use (empty builds the halium kernel first)
+        type: string
+        default: ''
+      kernel_run_id:
+        description: Run id that holds kernel_artifact (empty means this run)
+        type: string
+        default: ''
+      bootimage_patch_level:
+        description: Optional boot image os_patch_level as YYYY-MM (empty omits it)
+        type: string
+        default: ''
+  workflow_call:
+    inputs: *inputs
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  kernel:
+    if: ${{ inputs.kernel_artifact == '' }}
+    uses: ./.github/workflows/kernel.yml
+    with:
+      flavor: halium
+
+  kernel-debs:
+    needs: kernel
+    if: ${{ !cancelled() && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download kernel
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.kernel_artifact || needs.kernel.outputs.artifact_name || 'devonf-kernel-halium' }}
+          path: droidian/work/kernel
+          run-id: ${{ inputs.kernel_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Build kernel packages
+        env:
+          DROIDIAN_BOOTIMAGE_PATCH_LEVEL: ${{ inputs.bootimage_patch_level }}
+        run: |
+          ls -l droidian/work/kernel
+          droidian/ci/build-kernel-debs.sh droidian/work/kernel droidian/work/kernel-debs
+
+      - name: Upload kernel packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: devonf-droidian-kernel-debs
+          path: droidian/work/kernel-debs/*.deb
+          retention-days: 7
+          if-no-files-found: error
+
+  adaptation-debs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build adaptation packages
+        run: droidian/ci/build-adaptation-debs.sh droidian/work/adaptation-debs
+
+      - name: Upload adaptation packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: devonf-droidian-adaptation-debs
+          path: droidian/work/adaptation-debs/*.deb
+          retention-days: 7
+          if-no-files-found: error
+
+  image:
+    needs: [kernel-debs, adaptation-debs]
+    # The default success() also fails when an indirect dependency (the
+    # kernel job, skipped when kernel_artifact is given) was skipped.
+    if: ${{ !cancelled() && needs.kernel-debs.result == 'success' && needs.adaptation-debs.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare runner
+        run: .github/scripts/prepare-runner.sh --free-disk
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q git dpkg-dev apt-utils android-sdk-libsparse-utils lvm2 unzip
+
+      - name: Download kernel packages
+        uses: actions/download-artifact@v4
+        with:
+          name: devonf-droidian-kernel-debs
+          path: droidian/work/debs
+
+      - name: Download adaptation packages
+        uses: actions/download-artifact@v4
+        with:
+          name: devonf-droidian-adaptation-debs
+          path: droidian/work/debs
+
+      - name: Build Droidian image
+        run: |
+          ls -l droidian/work/debs
+          droidian/ci/build-image.sh droidian/work/debs droidian/work/out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: devonf-droidian
+          path: droidian/work/out/*
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 30 }}
+          if-no-files-found: error
+          compression-level: 0
