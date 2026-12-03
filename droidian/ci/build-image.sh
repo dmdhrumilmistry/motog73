@@ -28,7 +28,7 @@ case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 (($# == 2)) || { usage >&2; exit 1; }
 DEBS="$(realpath "$1")" OUT="$(realpath -m "$2")"
 
-for cmd in git docker dpkg-scanpackages unzip curl sha256sum; do
+for cmd in git docker dpkg-scanpackages apt-ftparchive unzip curl sha256sum; do
     command -v "$cmd" >/dev/null || die "$cmd not found"
 done
 compgen -G "$DEBS/linux-bootimage-*.deb" >/dev/null || die "no linux-bootimage-*.deb in $DEBS"
@@ -81,11 +81,19 @@ done <<<"$DROIDIAN_EXTRA_DEBS"
     cd "$SRC/apt"
     dpkg-scanpackages --multiversion . /dev/null > Packages
     gzip -9kf Packages
-    if command -v apt-ftparchive >/dev/null; then
-        apt-ftparchive release . > Release
-    fi
+    apt-ftparchive -o APT::FTPArchive::Release::Origin=devonf-internal release . > Release
     ls -l
 )
+# droidian-apt-config pins o=Droidian at 1002, which would make apt take the
+# snapshot's adaptation-hybris-common over the newer one added above. Pin the
+# internal repository higher (the file does nothing once the build removes
+# the repository).
+mkdir -p "$SRC/pre-overlay/etc/apt/preferences.d"
+cat > "$SRC/pre-overlay/etc/apt/preferences.d/99-devonf-internal-repository" <<'PREF'
+Package: *
+Pin: release o=devonf-internal
+Pin-Priority: 1003
+PREF
 
 # ---- debos in the rootfs-builder container (flags of the upstream workflow) ----
 info "Pulling $DROIDIAN_ROOTFS_BUILDER_IMAGE"
