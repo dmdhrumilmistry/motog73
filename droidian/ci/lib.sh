@@ -41,11 +41,39 @@ give_back() {
     chown -R "${HOST_UID}:${HOST_GID:-$HOST_UID}" "$@"
 }
 
+# Download the pinned droidian-archive-keyring .deb to $1 (a directory) and
+# check its SHA-256. Runs on the host, which has curl; the containers may not.
+fetch_droidian_keyring() {
+    local dir="$1" deb
+    deb="$dir/$(basename "$DROIDIAN_KEYRING_DEB_URL")"
+    mkdir -p "$dir"
+    if [[ ! -f "$deb" ]]; then
+        info "Downloading $(basename "$deb")"
+        curl -fsSL --retry 3 -o "$deb.part" "$DROIDIAN_KEYRING_DEB_URL"
+        mv "$deb.part" "$deb"
+    fi
+    echo "$DROIDIAN_KEYRING_DEB_SHA256  $deb" | sha256sum -c --quiet - \
+        || { rm -f "$deb"; die "checksum mismatch for $deb"; }
+    printf '%s\n' "$deb"
+}
+
+# Install the keyring fetched by fetch_droidian_keyring (path in
+# $DROIDIAN_KEYRING_DEB, relative to the repository) inside a container.
+install_droidian_keyring() {
+    local deb="${DROIDIAN_KEYRING_DEB:-}"
+    [[ -n "$deb" ]] || die "DROIDIAN_KEYRING_DEB is not set (run through run-in-container.sh)"
+    deb="$ROOT/$deb"
+    echo "$DROIDIAN_KEYRING_DEB_SHA256  $deb" | sha256sum -c --quiet - || die "checksum mismatch for $deb"
+    info "Installing $(basename "$deb")"
+    dpkg -i "$deb"
+}
+
 # Install the build dependencies of the source package in the current
 # directory, the way releng-build-package does.
 install_build_deps() {
     local pkg
     pkg="$(head -n 1 debian/changelog | awk '{ print $1 }')"
+    install_droidian_keyring
     apt-get update -q
     mk-build-deps --remove --install \
         --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \

@@ -24,6 +24,8 @@ command -v docker >/dev/null || die "docker not found"
 SCRIPT="$1"
 shift
 
+KEYRING_DEB="$(fetch_droidian_keyring "$ROOT/droidian/work/keyring")"
+
 info "Pulling $DROIDIAN_BUILD_ESSENTIAL_IMAGE"
 docker pull "$DROIDIAN_BUILD_ESSENTIAL_IMAGE"
 
@@ -33,6 +35,7 @@ exec docker run --rm \
     -e HOST_UID="$(id -u)" \
     -e HOST_GID="$(id -g)" \
     -e DROIDIAN_BOOTIMAGE_PATCH_LEVEL="${DROIDIAN_BOOTIMAGE_PATCH_LEVEL:-}" \
+    -e DROIDIAN_KEYRING_DEB="$(rel_to_root "$KEYRING_DEB")" \
     -v "$ROOT":/buildd/sources \
     -w /buildd/sources \
     --cap-add=SYS_ADMIN \
