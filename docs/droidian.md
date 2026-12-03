@@ -217,8 +217,11 @@ Marked "verify on device" in the sources:
 - No `vendor_boot`, `dtbo` or recovery image in the packages (the first stage
   modules are put into your own `vendor_boot` with
   `halium/scripts/vendor-boot-modules.sh`), no headers package.
-- Images are built with `rootfs-builder:next-arm64`, as the upstream workflow
-  at the pinned `droidian-images` commit does, and the device entry lives in
+- Images are built from the latest stable Droidian snapshot
+  (`DROIDIAN_VERSION` in `droidian/ci/pins.env`), not the `next` nightly, which
+  follows Debian testing and is not always installable. They are built with
+  `rootfs-builder:next-arm64`, as the upstream workflow at the pinned
+  `droidian-images` commit does, and the device entry lives in
   `community_devices.yml` so the result is an UNOFFICIAL image.
 - Container tags are not pinned by digest (quay.io drops old manifests); the
   `droidian-images` commit and its submodule revisions are pinned and checked.
