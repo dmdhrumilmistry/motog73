@@ -89,6 +89,9 @@ jobs:
 
   image:
     needs: [kernel-debs, adaptation-debs]
+    # The default success() also fails when an indirect dependency (the
+    # kernel job, skipped when kernel_artifact is given) was skipped.
+    if: ${{ !cancelled() && needs.kernel-debs.result == 'success' && needs.adaptation-debs.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
