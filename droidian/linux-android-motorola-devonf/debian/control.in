@@ -8,6 +8,7 @@ XS-Droidian-Compact-Changelog: yes
 Build-Depends: debhelper-compat (= 13),
                debhelper (>= 13),
                cpio,
+               kmod,
                lz4,
                avbtool,
                mkbootimg (>= 10.0.0),
@@ -20,8 +21,9 @@ Architecture: arm64
 Depends: ${misc:Depends}
 Description: Linux kernel for @DEVICE_FULL_NAME@
  This package contains the prebuilt Linux kernel image for the
- @DEVICE_FULL_NAME@ device. The kernel modules are the ones of the stock
- Android vendor and are not part of this package.
+ @DEVICE_FULL_NAME@ device and the kernel modules built from the same tree
+ (in-tree modules and the out-of-tree Motorola/MediaTek vendor modules). The
+ stock Android vendor modules do not match this kernel's symbol versions.
  .
  Note: you probably want the linux-bootimage-@KERNEL_RELEASE@ package, which
  holds a boot image for Android boot loaders.

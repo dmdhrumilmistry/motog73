@@ -18,7 +18,7 @@ KERNEL_BASE_VERSION = 5.10.240
 
 # Distro-only options. The shared ones (stock GKI cmdline, console=tty0,
 # selinux=0, ...) are compiled into the kernel by kernel/configs/halium.config;
-# the board cmdline (bootopt=...) comes from the stock vendor_boot. Both
+# the board cmdline (bootopt=...) comes from the vendor_boot. Both
 # droidian options are repeated here so a kernel without CONFIG_CMDLINE still
 # finds the rootfs.
 KERNEL_BOOTIMAGE_CMDLINE = console=tty0 droidian.lvm.prefer datapart=/dev/disk/by-partlabel/userdata
@@ -54,7 +54,8 @@ KERNEL_BOOTIMAGE_PATCH_LEVEL =
 # Halium initramfs compression (lz4 or gz). The stock ramdisk is lz4.
 KERNEL_INITRAMFS_COMPRESSION = lz4
 
-# The stock vendor_boot (DTB, board cmdline, first stage modules) is reused.
+# The user's own stock vendor_boot (DTB, board cmdline) is reused; its first
+# stage modules are replaced by ours with halium/scripts/vendor-boot-modules.sh.
 KERNEL_BOOTIMAGE_GENERATE_VENDOR_BOOT = 0
 KERNEL_IMAGE_WITH_DTB = 0
 KERNEL_IMAGE_WITH_DTB_OVERLAY = 0

@@ -25,4 +25,4 @@ Depends: ${misc:Depends},
          adaptation-motorola-devonf (= ${binary:Version}),
 Description: Motorola moto g73 5G's specific adaptation configs
  Device specific configuration of the moto g73 5G (devonf): Phosh output
- scale, oFono binder settings, Wi-Fi and firmware path helpers.
+ scale, oFono binder settings, Wi-Fi, firmware path and vendor module loading helpers.

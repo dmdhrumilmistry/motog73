@@ -1,0 +1,15 @@
+[Unit]
+Description=Load the vendor kernel modules from our own module set
+# android-mount.service (lxc-android-config) mounts the vendor partitions that
+# hold the stock module list; the units are ordered before the container so
+# that the Android vendor init finds the modules already loaded.
+After=android-mount.service devonf-firmware-path.service
+Before=lxc@android.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/devonf-halium/vendor-modules.sh
+
+[Install]
+WantedBy=multi-user.target

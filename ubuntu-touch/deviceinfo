@@ -6,8 +6,11 @@
 # "devonf-kernel-halium" artifact (kernel/build-kernel.sh -H) and builds the
 # boot.img with halium/scripts/mkbootimg-halium.sh. The kernel_* fields only
 # document the source for a future upstream (community-ports) submission.
-# There is no ramdisk-overlay or vendor-ramdisk-overlay: the stock vendor_boot
-# supplies the DTB, board command line and first-stage modules.
+# There is no ramdisk-overlay or vendor-ramdisk-overlay: the user's own stock
+# vendor_boot supplies the DTB and board command line; its first-stage modules
+# are replaced by ours (halium/scripts/vendor-boot-modules.sh). The rootfs gets
+# our modules from build.sh, hence kernel_disable_modules only skips the
+# upstream tool's own module build.
 
 deviceinfo_name="moto g73 5G"
 deviceinfo_manufacturer="Motorola"
@@ -29,7 +32,7 @@ deviceinfo_kernel_image_name="Image.gz"
 deviceinfo_kernel_disable_modules="true"
 
 # Distro-only options. Shared options are compiled into CONFIG_CMDLINE and the
-# board options (bootopt=...) come from the stock vendor_boot.
+# board options (bootopt=...) come from the vendor_boot.
 deviceinfo_kernel_cmdline="systempart=/dev/mapper/system security=apparmor apparmor=1"
 
 # Boot image (header v4, same layout as the stock boot.img)

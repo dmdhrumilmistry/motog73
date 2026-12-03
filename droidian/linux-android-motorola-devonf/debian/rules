@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Packages a PREBUILT kernel (prebuilt/Image.gz, kernel.release, config,
-# System.map from the devonf-kernel-halium artifact) the way Droidian packages
+# System.map and modules.tar.xz from the devonf-kernel-halium artifact) the way Droidian packages
 # its kernels: a linux-image-* package, a linux-bootimage-* package holding a
 # boot image with Halium's generic initramfs, and two "latest" metapackages.
 #
@@ -11,7 +11,10 @@
 # /usr/share/linux-packaging-snippets/kernel-snippet.mk (BSD-3-clause,
 # Copyright (C) 2020 Eugenio "g7" Paolantonio), without the kernel build, the
 # DTB/dtbo/vendor_boot handling and the headers package. The stock
-# vendor_boot supplies the DTB, the board cmdline and the first stage modules.
+# vendor_boot supplies the DTB and the board cmdline. Its first stage modules
+# do not match this kernel's symbol CRCs: the modules of this package come from
+# the same build (in-tree plus out-of-tree vendor modules), and
+# halium/scripts/vendor-boot-modules.sh puts them into a repacked vendor_boot.
 #
 # Targets:
 #   make -f debian/rules debian/control    generate debian/control from control.in
@@ -56,6 +59,7 @@ check-release:
 	@echo "$(KERNEL_RELEASE)" | grep -Eq '^[0-9][a-z0-9.+-]*$$' || { \
 		echo "E: kernel release '$(KERNEL_RELEASE)' cannot be used in a Debian package name" >&2; exit 1; }
 	@test -f $(PREBUILT)/Image.gz || { echo "E: $(PREBUILT)/Image.gz is missing" >&2; exit 1; }
+	@test -f $(PREBUILT)/modules.tar.xz || { echo "E: $(PREBUILT)/modules.tar.xz is missing" >&2; exit 1; }
 
 # Halium's generic initramfs, optionally with debian/initramfs-overlay on top.
 $(OUT)/initramfs:
@@ -116,6 +120,20 @@ kernel_install:
 	cp -v $(PREBUILT)/Image.gz $(IMAGE_PKG)/boot/$(KERNEL_BUILD_TARGET)-$(KERNEL_RELEASE)
 	cp -v $(PREBUILT)/config $(IMAGE_PKG)/boot/config-$(KERNEL_RELEASE)
 	cp -v $(PREBUILT)/System.map $(IMAGE_PKG)/boot/System.map-$(KERNEL_RELEASE)
+
+	# Modules: the tarball holds lib/modules/<release>/...; refuse any other release
+	set -e; \
+	dirs=$$(tar -tJf $(PREBUILT)/modules.tar.xz | sed -n 's|^\./||; s|^lib/modules/\([^/]*\)/.*|\1|p' | sort -u); \
+	if [ "$$dirs" != "$(KERNEL_RELEASE)" ]; then \
+		echo "E: modules.tar.xz holds '$$dirs', expected $(KERNEL_RELEASE)" >&2; exit 1; \
+	fi; \
+	tar -xJf $(PREBUILT)/modules.tar.xz -C $(IMAGE_PKG) --no-same-owner \
+		--exclude='lib/modules/*/build' --exclude='lib/modules/*/source'; \
+	if command -v depmod >/dev/null; then \
+		depmod -b $(IMAGE_PKG) $(KERNEL_RELEASE); \
+	else \
+		echo "W: depmod not found, using the modules.dep of the tarball" >&2; \
+	fi
 
 	mkdir -p $(BOOTIMAGE_PKG)/boot $(BOOTIMAGE_PKG)/lib/flash-bootimage
 	cp -v $(OUT)/boot.img $(BOOTIMAGE_PKG)/boot/boot.img-$(KERNEL_RELEASE)

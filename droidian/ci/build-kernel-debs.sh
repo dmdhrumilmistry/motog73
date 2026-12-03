@@ -10,7 +10,9 @@
 #   build-kernel-debs.sh <kernel-artifact-dir> <out-dir>
 #
 # <kernel-artifact-dir> holds devonf-kernel-Image.gz, devonf-kernel.release,
-# devonf-kernel-config and devonf-kernel-System.map (kernel.yml). Both
+# devonf-kernel-config, devonf-kernel-System.map and
+# devonf-kernel-modules.tar.xz (kernel.yml; the modules include the
+# out-of-tree vendor modules built with build-kernel.sh -V). Both
 # directories must be inside the repository.
 #
 # Environment:
@@ -34,7 +36,8 @@ KDIR="$(realpath "$KDIR")" OUT="$(realpath -m "$OUT")"
 ((EUID == 0)) || die "must run as root inside the build container"
 PKG_SRC="$ROOT/droidian/linux-android-motorola-devonf"
 
-for f in devonf-kernel-Image.gz devonf-kernel.release devonf-kernel-config devonf-kernel-System.map; do
+for f in devonf-kernel-Image.gz devonf-kernel.release devonf-kernel-config devonf-kernel-System.map \
+         devonf-kernel-modules.tar.xz; do
     [[ -f "$KDIR/$f" ]] || die "$KDIR/$f not found (is this the devonf-kernel-halium artifact?)"
 done
 
@@ -48,6 +51,7 @@ cp "$KDIR/devonf-kernel-Image.gz"       prebuilt/Image.gz
 cp "$KDIR/devonf-kernel.release"        prebuilt/kernel.release
 cp "$KDIR/devonf-kernel-config"         prebuilt/config
 cp "$KDIR/devonf-kernel-System.map"     prebuilt/System.map
+cp "$KDIR/devonf-kernel-modules.tar.xz" prebuilt/modules.tar.xz
 
 if [[ -n "${DROIDIAN_BOOTIMAGE_PATCH_LEVEL:-}" ]]; then
     [[ "$DROIDIAN_BOOTIMAGE_PATCH_LEVEL" =~ ^[0-9]{4}-[0-9]{2}$ ]] \

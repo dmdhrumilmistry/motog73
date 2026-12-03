@@ -8,7 +8,9 @@
 # Usage:
 #   ubuntu-touch/build.sh --kernel-dir DIR --out DIR [--rootfs] [--stock-info FILE]
 #
-#   --kernel-dir  directory holding the kernel artifact (devonf-kernel-Image.gz or Image.gz)
+#   --kernel-dir  directory holding the kernel artifact (devonf-kernel-Image.gz or Image.gz
+#                 and devonf-kernel-modules.tar.xz: the modules are installed into the
+#                 root filesystem, the stock vendor modules do not match this kernel)
 #   --out         output directory
 #   --rootfs      also build the root filesystem image (downloads the Ubuntu Touch
 #                 rootfs and the Halium GSI, needs sudo, fakeroot, mke2fs, img2simg, zstd)
@@ -54,6 +56,9 @@ for f in "$KERNEL_DIR/devonf-kernel-Image.gz" "$KERNEL_DIR/Image.gz"; do
     [[ -f "$f" ]] && { KERNEL="$(realpath "$f")"; break; }
 done
 [[ -n "$KERNEL" ]] || { echo "error: no kernel Image.gz in $KERNEL_DIR" >&2; exit 1; }
+MODULES="$KERNEL_DIR/devonf-kernel-modules.tar.xz"
+[[ -f "$MODULES" ]] || { echo "error: $MODULES not found (is this the devonf-kernel-halium artifact?)" >&2; exit 1; }
+MODULES="$(realpath "$MODULES")"
 mkdir -p "$OUT"
 OUT="$(realpath "$OUT")"
 
@@ -103,6 +108,17 @@ echo ">> Assembling the device tarball"
 # upstream script then merges ubuntu-touch/overlay/ and moves lib/ to usr/lib.
 cp -a "$ROOT/halium/common/." "$WORK/tmp/system/"
 chmod 755 "$WORK/tmp/system/usr/libexec/devonf-halium/"*.sh
+# Our kernel modules (in-tree and out-of-tree vendor modules, lib/modules/<release>).
+tar -xJf "$MODULES" -C "$WORK/tmp/system" --no-same-owner \
+    --exclude='lib/modules/*/build' --exclude='lib/modules/*/source'
+mapfile -t kvers < <(find "$WORK/tmp/system/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
+((${#kvers[@]} == 1)) || { echo "error: $MODULES must hold exactly one lib/modules/<release>" >&2; exit 1; }
+if [[ -f "$KERNEL_DIR/devonf-kernel.release" \
+      && "$(tr -d '\n' < "$KERNEL_DIR/devonf-kernel.release")" != "${kvers[0]}" ]]; then
+    echo "error: modules are for ${kvers[0]}, kernel.release says $(tr -d '\n' < "$KERNEL_DIR/devonf-kernel.release")" >&2
+    exit 1
+fi
+echo "   kernel modules for ${kvers[0]} installed"
 # The images are built offline, so enable the units here (WantedBy= is not applied).
 wants="$WORK/tmp/system/etc/systemd/system/multi-user.target.wants"
 mkdir -p "$wants"

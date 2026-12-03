@@ -12,10 +12,10 @@ that both Halium ports share.
 
 | File | Contents |
 | :--- | :--- |
-| `boot.img` | Header v4 boot image: the shared `halium` kernel and the Halium `initrd.img-touch-arm64` ramdisk. No DTB, vendor_boot or dtbo: the stock `vendor_boot` supplies them. Command line: `systempart=/dev/mapper/system security=apparmor apparmor=1`. |
+| `boot.img` | Header v4 boot image: the shared `halium` kernel and the Halium `initrd.img-touch-arm64` ramdisk. No DTB, vendor_boot or dtbo: your `vendor_boot` (stock, with our modules, see Install) supplies them. Command line: `systempart=/dev/mapper/system security=apparmor apparmor=1`. |
 | `vbmeta-disabled.img` | An AVB vbmeta image with verification disabled (flags 2). |
 | `ubuntu.img.zst` | The Ubuntu Touch root filesystem as a raw ext4 image (3584 MB, 4096 byte sectors), zstd compressed. It is flashed to `system_a` inside `super`. |
-| `device_devonf.tar.xz` | The device tarball (boot image, overlay, shared device files) that the upstream tools merge into the root filesystem. |
+| `device_devonf.tar.xz` | The device tarball (boot image, overlay, shared device files and our kernel modules in `/lib/modules/<release>`) that the upstream tools merge into the root filesystem. |
 | `SHA256SUMS` | Checksums of the files above. |
 
 The files come from the GitHub Actions workflow `Ubuntu Touch build`
@@ -35,6 +35,11 @@ Requirements: unlocked bootloader, a complete stock backup (see
 sha256sum -c SHA256SUMS                  # verify the downloads first
 unzstd ubuntu.img.zst                    # produces ubuntu.img (3.5 GiB)
 
+# The stock vendor modules do not load on this kernel (docs/halium.md, KMI).
+# Put our modules (devonf-kernel-modules.tar.xz of the SAME CI run, artifact
+# devonf-kernel-halium) into a copy of YOUR OWN stock vendor_boot:
+halium/scripts/vendor-boot-modules.sh stock-vendor_boot.img devonf-kernel-modules.tar.xz vendor_boot-halium.img
+
 # The phone must be in the bootloader. This must print "none":
 fastboot getvar snapshot-update-status
 
@@ -42,6 +47,8 @@ fastboot flash boot_a boot.img
 fastboot flash boot_b boot.img
 fastboot flash vbmeta_a vbmeta-disabled.img
 fastboot flash vbmeta_b vbmeta-disabled.img
+fastboot flash vendor_boot_a vendor_boot-halium.img
+fastboot flash vendor_boot_b vendor_boot-halium.img
 
 fastboot reboot fastboot                 # userspace fastboot (fastbootd)
 fastboot delete-logical-partition product_a
@@ -58,8 +65,8 @@ fastboot format:ext4 userdata            # or: fastboot -w
 fastboot reboot
 ```
 
-Never flash or erase `vendor_boot`, `dtbo`, `super` as a whole, `vendor*`,
-`nvram`, `nvdata`, `proinfo`, `seccfg` or `md*`. The Halium container runs the
+Never flash or erase `dtbo`, `super` as a whole, `vendor*` (other than the
+repacked `vendor_boot` above), `nvram`, `nvdata`, `proinfo`, `seccfg` or `md*`. The Halium container runs the
 stock `vendor` partition from `super`, so it must stay intact.
 
 To test a boot image without flashing it: `fastboot boot boot.img`.
@@ -73,6 +80,8 @@ To test a boot image without flashing it: `fastboot boot boot.img`.
   `10.15.19.82` (`ssh phablet@10.15.19.82`). Do not connect such an image to
   an untrusted network, and set a password early (`passwd`).
 - After a crash, read the previous kernel log: `cat /sys/fs/pstore/console-ramoops-0`.
+- Vendor modules: `journalctl -u devonf-vendor-modules`; the kernel, the rootfs
+  modules and the repacked `vendor_boot` must come from the same CI run.
 - Wi-Fi: `journalctl -u devonf-wlan-enable`. Firmware path:
   `journalctl -u devonf-firmware-path`.
 - If the initramfs cannot find the root filesystem, try adding
@@ -85,7 +94,7 @@ To test a boot image without flashing it: `fastboot boot boot.img`.
 
 Return to stock with the full restore described in
 [`restore-stock.md`](restore-stock.md) (`scripts/flash.sh restore <firmware-dir>`).
-It restores `boot`, `vendor_boot`, `vbmeta*` and `super` on both slots. Flashing
+It restores `boot`, `vendor_boot` (replacing the repacked one), `vbmeta*` and `super` on both slots. Flashing
 only the stock `boot`/`vbmeta` is not enough: `system_a` and the deleted
 `product_a`/`system_ext_a` logical partitions are gone from `super`.
 
@@ -102,8 +111,8 @@ Files in [`ubuntu-touch/overlay/system`](../ubuntu-touch/overlay/system):
 - `etc/environment.d/hybris-ld-path.conf`, `etc/default/usb-moded.d/`,
   `etc/ubuntu-touch-session.d/android.conf`.
 
-The shared `halium/common/` files (Wi-Fi enable, firmware path, mark boot
-successful, NetworkManager) are added by `build.sh` and enabled in the image.
+The shared `halium/common/` files (Wi-Fi enable, firmware path, vendor module
+loading, mark boot successful, NetworkManager) are added by `build.sh` and enabled in the image.
 `deviceinfo` follows the upstream
 [halium-generic-adaptation-build-tools](https://gitlab.com/ubports/porting/community-ports/halium-generic-adaptation-build-tools)
 format; its kernel fields are documentation for a future upstream submission,
@@ -115,7 +124,7 @@ CI uses the prebuilt kernel.
 | :--- | :--- | :--- |
 | Boot, USB networking | Likely after iterations | Depends on KMI and the bootloader taking the v4 command line |
 | Display / GPU (PowerVR via libhybris) | Medium to low | |
-| Touch, Wi-Fi | Likely | Wi-Fi needs the stock vendor init to load `wlan_drv` |
+| Touch, Wi-Fi | Likely | Wi-Fi needs `wlan_drv` from our module set (loaded by `devonf-vendor-modules` or the vendor init) |
 | Bluetooth | Medium | |
 | Calls, SMS, mobile data | Medium | oFono binder plugin; HAL version unverified |
 | VoLTE / IMS | Low | `OfonoImplementsIms: false` |
