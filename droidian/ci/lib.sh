@@ -85,6 +85,18 @@ drop_foreign_architectures() {
     done
 }
 
+# The container's glibc (2.37, from the Droidian repository) is pinned above
+# everything else by Droidian's apt preferences, while current Debian trixie
+# packages (cpio, kmod, lz4, ...) need glibc >= 2.38, so apt finds no
+# installable version of them. Let glibc follow Debian trixie.
+allow_glibc_upgrade() {
+    cat > /etc/apt/preferences.d/99-devonf-ci-glibc <<'PREF'
+Package: libc6 libc6-dev libc-bin libc-dev-bin libc-l10n locales libc-gconv-modules-extra
+Pin: release o=Debian,n=trixie
+Pin-Priority: 1010
+PREF
+}
+
 # Install the build dependencies of the source package in the current
 # directory, the way releng-build-package does.
 install_build_deps() {
@@ -92,6 +104,7 @@ install_build_deps() {
     pkg="$(head -n 1 debian/changelog | awk '{ print $1 }')"
     install_droidian_keyring
     drop_foreign_architectures
+    allow_glibc_upgrade
     apt-get update -q
     mk-build-deps --remove --install \
         --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \
