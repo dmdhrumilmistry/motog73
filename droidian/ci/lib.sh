@@ -69,16 +69,33 @@ install_droidian_keyring() {
     dpkg -i "$deb"
 }
 
+# The build container has foreign architectures (armhf, i386) with packages
+# from 2023 installed. Nothing here is built for them, and they keep apt from
+# upgrading shared libraries such as libc6, so remove them.
+drop_foreign_architectures() {
+    local arch
+    local -a pkgs
+    for arch in $(dpkg --print-foreign-architectures); do
+        mapfile -t pkgs < <(dpkg-query -W -f '${binary:Package}\n' "*:$arch" 2>/dev/null)
+        if ((${#pkgs[@]})); then
+            info "Removing ${#pkgs[@]} $arch packages"
+            dpkg --purge --force-depends --force-remove-essential --force-remove-protected "${pkgs[@]}"
+        fi
+        dpkg --remove-architecture "$arch"
+    done
+}
+
 # Install the build dependencies of the source package in the current
 # directory, the way releng-build-package does.
 install_build_deps() {
     local pkg
     pkg="$(head -n 1 debian/changelog | awk '{ print $1 }')"
     install_droidian_keyring
+    drop_foreign_architectures
     apt-get update -q
-    # The container image on quay.io is old: bring it (both architectures it
-    # has enabled) up to date first, otherwise installing current build
-    # dependencies runs into partial upgrades the resolver cannot solve.
+    # The container image on quay.io is old: bring it up to date first,
+    # otherwise installing current build dependencies runs into partial
+    # upgrades the resolver cannot solve.
     DEBIAN_FRONTEND=noninteractive apt-get -q -y \
         -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
         full-upgrade
