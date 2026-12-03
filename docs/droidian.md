@@ -222,7 +222,7 @@ Marked "verify on device" in the sources:
   follows Debian testing and is not always installable. Android 14 (API 34)
   support is only published to `next`, so its small configuration packages
   (`adaptation-hybris-api34*`, `adaptation-hybris-common`/`-phone` 31,
-  `droidian-quirks-api34`) and the Android 14 hybris system image
+  `droidian-quirks-api34`, `droidian-quirks-full-resize`) and the Android 14 hybris system image
   (`android-system-gsi-34`) are downloaded from Droidian's repository, checked
   against pinned SHA-256 sums and added to the image's internal repository.
   They are built with
