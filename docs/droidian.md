@@ -219,7 +219,12 @@ Marked "verify on device" in the sources:
   `halium/scripts/vendor-boot-modules.sh`), no headers package.
 - Images are built from the latest stable Droidian snapshot
   (`DROIDIAN_VERSION` in `droidian/ci/pins.env`), not the `next` nightly, which
-  follows Debian testing and is not always installable. They are built with
+  follows Debian testing and is not always installable. Android 14 (API 34)
+  support is only published to `next`, so its small configuration packages
+  (`adaptation-hybris-api34*`, `adaptation-hybris-common`/`-phone` 31,
+  `droidian-quirks-api34`) are downloaded from Droidian's repository, checked
+  against pinned SHA-256 sums and added to the image's internal repository.
+  They are built with
   `rootfs-builder:next-arm64`, as the upstream workflow at the pinned
   `droidian-images` commit does, and the device entry lives in
   `community_devices.yml` so the result is an UNOFFICIAL image.

@@ -28,7 +28,7 @@ case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 (($# == 2)) || { usage >&2; exit 1; }
 DEBS="$(realpath "$1")" OUT="$(realpath -m "$2")"
 
-for cmd in git docker dpkg-scanpackages unzip; do
+for cmd in git docker dpkg-scanpackages unzip curl sha256sum; do
     command -v "$cmd" >/dev/null || die "$cmd not found"
 done
 compgen -G "$DEBS/linux-bootimage-*.deb" >/dev/null || die "no linux-bootimage-*.deb in $DEBS"
@@ -70,6 +70,13 @@ cp "$ROOT/droidian/images/community_devices.yml" "$SRC/community_devices.yml"
 info "Creating the internal apt repository"
 mkdir -p "$SRC/apt"
 cp "$DEBS"/linux-*.deb "$DEBS"/adaptation-motorola-devonf*.deb "$SRC/apt/"
+while read -r path sha; do
+    [[ -n "$path" ]] || continue
+    deb="$SRC/apt/$(basename "$path")"
+    info "Fetching $(basename "$path")"
+    curl -fsSL --retry 3 -o "$deb" "$DROIDIAN_EXTRA_DEBS_BASE/$path"
+    echo "$sha  $deb" | sha256sum -c --quiet - || die "checksum mismatch for $deb"
+done <<<"$DROIDIAN_EXTRA_DEBS"
 (
     cd "$SRC/apt"
     dpkg-scanpackages --multiversion . /dev/null > Packages
