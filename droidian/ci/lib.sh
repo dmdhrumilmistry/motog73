@@ -93,12 +93,6 @@ install_build_deps() {
     install_droidian_keyring
     drop_foreign_architectures
     apt-get update -q
-    # The container image on quay.io is old: bring it up to date first,
-    # otherwise installing current build dependencies runs into partial
-    # upgrades the resolver cannot solve.
-    DEBIAN_FRONTEND=noninteractive apt-get -q -y \
-        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        full-upgrade
     mk-build-deps --remove --install \
         --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \
         debian/control
