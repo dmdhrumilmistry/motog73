@@ -43,12 +43,13 @@ give_back() {
 
 # Download the pinned droidian-archive-keyring .deb to $1 (a directory) and
 # check its SHA-256. Runs on the host, which has curl; the containers may not.
+# Prints only the path of the .deb on stdout (callers capture it).
 fetch_droidian_keyring() {
     local dir="$1" deb
     deb="$dir/$(basename "$DROIDIAN_KEYRING_DEB_URL")"
     mkdir -p "$dir"
     if [[ ! -f "$deb" ]]; then
-        info "Downloading $(basename "$deb")"
+        info "Downloading $(basename "$deb")" >&2
         curl -fsSL --retry 3 -o "$deb.part" "$DROIDIAN_KEYRING_DEB_URL"
         mv "$deb.part" "$deb"
     fi
