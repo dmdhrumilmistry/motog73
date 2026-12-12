@@ -9,6 +9,7 @@ See [docs/halium.md](../docs/halium.md) for the background and pitfalls.
 | `scripts/mkbootimg-halium.sh` | Build a v4 `boot.img` from kernel + Halium ramdisk |
 | `scripts/stock-boot-info.sh` | Read cmdlines / OS version from the stock images (local only) |
 | `scripts/check-kmi.sh` | Compare Module.symvers CRCs, or stock modules against a kernel build |
+| `scripts/vendor-boot-modules.sh` | Swap the modules in the vendor ramdisk of YOUR stock `vendor_boot.img` for ours and rewrite `modules.load*`/`modules.dep` (local only) |
 | `scripts/check-image-blobs.sh` | Fail if an image contains firmware blobs or non-free packages (root) |
 | `common/` | Files installed by both distros, laid out at their install paths |
 
@@ -19,6 +20,7 @@ mkbootimg-halium.sh -k Image.gz -r ramdisk(.gz|.lz4) -c "cmdline" -o boot.img [-
 stock-boot-info.sh <stock boot.img> [<stock vendor_boot.img>] > stock-info.env
 check-kmi.sh [--strict] --symvers A B
 check-kmi.sh [--strict] --modules DIR --symvers B
+vendor-boot-modules.sh <stock vendor_boot.img> <devonf-kernel-modules.tar.xz> <out vendor_boot.img>
 check-image-blobs.sh <image>            # root; ext4, sparse or Droidian LVM userdata
 ```
 
@@ -31,6 +33,7 @@ device and must never be committed.
 |---|---|
 | `usr/libexec/devonf-halium/wlan-enable.sh` + `devonf-wlan-enable.service` | Wait for `/dev/wmtWifi`, optional NVRAM write, power Wi-Fi on. Never fatal. NVRAM file is only used if `DEVONF_WIFI_NVRAM` is set in `/etc/default/devonf-halium` |
 | `usr/libexec/devonf-halium/firmware-path.sh` + `devonf-firmware-path.service` | Point the firmware loader at `/vendor/firmware` |
+| `usr/libexec/devonf-halium/vendor-modules.sh` + `devonf-vendor-modules.service` | Before `lxc@android.service`: `modprobe` every module of the stock `modules.load` (vendor partitions) from our own `/lib/modules/$(uname -r)`, so the Android vendor init finds them loaded. Missing modules are logged, never fatal |
 | `usr/libexec/devonf-halium/mark-boot-successful.sh` + `devonf-mark-boot-successful.service` | `bootctl mark-boot-successful` inside the Android container, if present |
 | `etc/NetworkManager/conf.d/devonf-unmanaged.conf` | Keep NetworkManager off `p2p0`, `ap0`, `wlan1` |
 

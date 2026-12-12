@@ -1,0 +1,14 @@
+devonf:
+  Vendor: Motorola
+  PrettyName: moto g73 5G
+  DeviceType: phone
+  # verify on device (about 405 ppi panel)
+  GridUnit: 20
+  SupportedOrientations:
+    - Portrait
+    - Landscape
+    - InvertedLandscape
+  OfonoPlugin: binder
+  OfonoImplementsIms: false
+  PulseaudioModulesDroid_ExtraCardArgs: "hw_volume=false rate=48000"
+  FilesystemEncryption: false

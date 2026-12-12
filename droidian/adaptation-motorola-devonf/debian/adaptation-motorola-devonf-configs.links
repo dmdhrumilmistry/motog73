@@ -1,0 +1,4 @@
+/usr/lib/systemd/system/devonf-firmware-path.service /usr/lib/systemd/system/multi-user.target.wants/devonf-firmware-path.service
+/usr/lib/systemd/system/devonf-wlan-enable.service /usr/lib/systemd/system/multi-user.target.wants/devonf-wlan-enable.service
+/usr/lib/systemd/system/devonf-mark-boot-successful.service /usr/lib/systemd/system/multi-user.target.wants/devonf-mark-boot-successful.service
+/usr/lib/systemd/system/devonf-vendor-modules.service /usr/lib/systemd/system/multi-user.target.wants/devonf-vendor-modules.service

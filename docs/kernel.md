@@ -28,7 +28,8 @@ gki_defconfig
 ```
 
 Options: `-k` writes the config only, `-f file` merges your own fragment,
-`-v userdebug` adds Motorola's debug fragments.
+`-v userdebug` adds Motorola's debug fragments, `-V` also builds the
+out-of-tree vendor modules (below).
 
 **Compiler:** the tree is written for AOSP clang 12. Newer clang releases
 report extra warnings in MediaTek's drivers, and both GKI's `CONFIG_WERROR=y`
@@ -63,11 +64,29 @@ namespaces, cgroups, squashfs, extra binder devices, AppArmor, VT, and a
 `devonf-kernel-halium`; other flavors upload `devonf-kernel`. Every build also
 ships `Module.symvers` and `System.map` (in `dist/`).
 
+**Out-of-tree vendor modules (`-V`):** the CI flavor `halium` passes `-V`. After
+the kernel it clones, at the same tag, `motorola-kernel-modules` and the
+MediaTek `vendor-mediatek-kernel_modules-*` repositories (shallow, from
+`github.com/MotorolaMobilityLLC`, override with `VENDOR_REPO_BASE`) into
+`$OUT/vendor-src`, builds them against the kernel output with the make
+variables of the postmarketOS package, installs them with `INSTALL_MOD_DIR=extra`
+into `dist/modules` and runs `depmod -b dist/modules <release>` (a warning if
+`depmod` is missing). Required groups, which fail the build: touchscreen
+(`nova_0flash_mmi_v2`), `ocp2138`, `ktd3136`, `aw99703`, and connectivity
+(`common`, `connfem`, `wlan/adaptor`, `wlan/core/gen4m`, `bt/mt66xx/wmt`).
+Best effort groups, which only print a warning when they fail: `gps`
+(`gps_stp`, MT6855 uses the STP/WMT path) and `gpu` (the IMG DDK
+`m1.15RTM26133109` and its `_TD` variant). `dist/vendor-modules.txt` lists
+`built` or `failed` for every group. The pmOS-only `devonf/hf_iio` module is
+not part of it. Needs `git`, network access and `kmod`.
+
 **KMI compatibility:** the stock vendor modules must still load on this kernel.
 Options that change struct layouts can change module CRCs and make the modules
 fail to load with "disagrees about version of symbol". Compare
 `Module.symvers` of a `halium` build with a `g73open` build (CRC column);
-any difference in a symbol the stock modules use is a break. Options in
+any difference in a symbol the stock modules use is a break. The first CI
+report showed 10944 of 17949 CRCs changed, so the Halium flavor ships its own
+module set (`-V`, see [halium.md](halium.md#kmi-module-compatibility)). Options in
 `halium.config` that are new compared to the stock config and may affect
 layouts: `SYSVIPC`, `IPC_NS`, `USER_NS`, `PID_NS`, `CGROUP_DEVICE`, `VT`,
 `SECURITY_APPARMOR`, `SECURITY_PATH`. Options already enabled in the stock
@@ -108,7 +127,10 @@ fastboot boot boot-ci.img
 ```
 
 The modules tarball and DTB are for reference and for the TWRP and
-postmarketOS builds; see the warning on KMI compatibility below.
+postmarketOS builds. For the `halium` flavor the tarball also carries the
+out-of-tree vendor modules and goes into the Droidian/Ubuntu Touch images and,
+through `halium/scripts/vendor-boot-modules.sh`, into your `vendor_boot`.
+See the warning on KMI compatibility above.
 
 ## Using a custom kernel on Android
 

@@ -8,8 +8,10 @@ Both are untested on hardware. Expect iterations before anything boots.
 
 The stock boot is a header v4 `boot.img` plus a `vendor_boot.img`. Each
 distro builds its own `boot.img` (kernel + Halium ramdisk) with
-`halium/scripts/mkbootimg-halium.sh`; `vendor_boot` stays stock and supplies the
-DTB, the board command line, first-stage modules and recovery. The layout
+`halium/scripts/mkbootimg-halium.sh`. `vendor_boot` supplies the DTB, the board
+command line, the first-stage modules and recovery; it is your own stock image
+with only its kernel modules swapped for ours
+(`halium/scripts/vendor-boot-modules.sh`, see KMI below). The layout
 values live in `halium/boot-layout.env`. The image must fit the 64 MiB partition.
 
 Shared kernel options are compiled in through `CONFIG_CMDLINE`; only
@@ -34,8 +36,10 @@ scripts/repack-vendor-boot.sh -s stock_vendor_boot.img -r recovery.cpio.lz4 -a "
   `fastboot getvar snapshot-update-status` has to report `none` before flashing.
   A pending merge makes the slots and `super` inconsistent.
 - vbmeta with verification disabled on both slots (the Halium boot image is unsigned).
-- Never flash or erase `vendor_boot`, `dtbo`, `super`, `vendor*`, `nvram`, `nvdata`,
-  `proinfo`, `seccfg` or `md*` as part of a Halium install. Do not format `nvdata` or `protect*`.
+- Never flash or erase `dtbo`, `super`, `vendor*`, `nvram`, `nvdata`,
+  `proinfo`, `seccfg` or `md*` as part of a Halium install. `vendor_boot` is only
+  ever flashed with the image you repacked from your own stock one
+  (`vendor-boot-modules.sh`, below). Do not format `nvdata` or `protect*`.
 
 ## KMI (module compatibility)
 
@@ -55,9 +59,42 @@ markdown report; `--strict` makes CRC differences an error. `Module.symvers`
 lines are `0xCRC<TAB>symbol<TAB>module<TAB>export_type[<TAB>namespace]`.
 "Missing" symbols in the modules report may be exported by another module.
 
-If the report shows drift, the fallback is to ship our own module set, built
-from the same tree, in a repacked `vendor_boot` ramdisk. This is decided after
-the first CI report.
+The first CI report (default against `halium` build) showed 10944 of 17949
+exported symbol CRCs changed: the Halium options change `task_struct` and
+friends, so the **stock vendor modules do not load** on the Halium kernel. The
+fallback is therefore in place: we ship our own module set, built from the same
+tree.
+
+- `kernel/build-kernel.sh -V` (CI flavor `halium`) also builds the out-of-tree
+  Motorola/MediaTek modules (touch, backlight, Wi-Fi, Bluetooth, and best
+  effort GPS and GPU) next to the in-tree ones and runs `depmod`.
+  `devonf-kernel-modules.tar.xz` holds all of it; `dist/vendor-modules.txt`
+  (artifact file `devonf-kernel-vendor-modules.txt`) lists which groups were built
+  or failed.
+- Second stage (Android vendor init in the container): the modules are in
+  `/lib/modules/<release>` of the Droidian kernel package or the Ubuntu Touch
+  root filesystem. `devonf-vendor-modules.service` (from `halium/common/`) runs
+  before `lxc@android.service` and `modprobe`s every module of the stock
+  `modules.load` of the vendor partitions, in that order, from our tree. Android's
+  `modprobe` then finds them already loaded (`EEXIST` counts as success in
+  libmodprobe); modules we do not ship are logged and skipped. udev on the Linux
+  side loads the in-tree ones by modalias anyway.
+- First stage (the ramdisk of `vendor_boot`): run this on your own stock image
+  and flash the result (the stock `vendor_boot` is firmware, so CI cannot do it):
+
+  ```
+  halium/scripts/vendor-boot-modules.sh stock/vendor_boot.img devonf-kernel-modules.tar.xz vendor_boot-halium.img
+  ```
+
+  Every stock `.ko` in the vendor ramdisk's `lib/modules` is replaced by ours
+  with the same name. Stock modules we do not have are dropped from
+  `modules.load*` and printed, dependencies we have but the stock set lacks are
+  copied in, and `modules.dep` is regenerated in the stock path format from our
+  `modules.dep`. DTB, command lines, the ramdisk table and all other content are
+  kept. The tool never overwrites its input.
+
+Modules built from this tree only match this exact kernel build: always flash
+the `vendor_boot` that goes with the `boot.img` of the same CI run.
 
 ## Image checks
 
@@ -78,8 +115,9 @@ volume group and the mount on exit.
 
 ## Pitfalls
 
-- KMI drift (see above); firmware path timing (`devonf-firmware-path.service`).
+- Module/kernel mismatch (flash the matching `boot` and repacked `vendor_boot`, see KMI above); firmware path timing (`devonf-firmware-path.service`).
 - Virtual A/B merge state; restoring vbmeta on both slots when rolling back.
+- Optional vendor module groups (GPS, GPU) may fail to build; check `vendor-modules.txt`.
 - The bootloader may ignore the v4 boot command line (use the `-a` fallbacks).
 - BTI is disabled and SELinux is off (`selinux=0`) for Halium.
 - The radio HAL may be AIDL rather than HIDL; PowerVR GPU quirks under libhybris;

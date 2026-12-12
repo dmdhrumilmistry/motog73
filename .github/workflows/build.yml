@@ -1,4 +1,4 @@
-# Builds kernel, TWRP and postmarketOS. Never publishes anything:
+# Builds kernel, TWRP, postmarketOS, Droidian and Ubuntu Touch. Never publishes anything:
 # releases are made by release.yml (tags / manual run with a tag).
 name: Build
 
@@ -11,6 +11,9 @@ on:
       - 'recovery/**'
       - 'linux/postmarketos/**'
       - 'scripts/repack-vendor-boot.sh'
+      - 'halium/**'
+      - 'droidian/**'
+      - 'ubuntu-touch/**'
 
 concurrency:
   group: build-${{ github.ref }}
@@ -25,6 +28,7 @@ jobs:
     outputs:
       twrp: ${{ steps.filter.outputs.twrp }}
       pmos: ${{ steps.filter.outputs.pmos }}
+      halium: ${{ steps.filter.outputs.halium }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,21 +42,29 @@ jobs:
           set -euo pipefail
           twrp=true
           pmos=true
+          halium=true
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
             echo "Changed files:"
             echo "$files"
             twrp=false
             pmos=false
+            halium=false
             if grep -qE '^(recovery/|scripts/repack-vendor-boot\.sh$|\.github/workflows/twrp\.yml$|\.github/workflows/build\.yml$|\.github/scripts/)' <<<"$files"; then
               twrp=true
             fi
             if grep -qE '^(linux/postmarketos/|kernel/configs/postmarketos\.config$|\.github/workflows/postmarketos\.yml$|\.github/workflows/build\.yml$|\.github/scripts/)' <<<"$files"; then
               pmos=true
             fi
+            if grep -qE '^(halium/|droidian/|ubuntu-touch/|kernel/configs/halium\.config$|kernel/build-kernel\.sh$|\.github/workflows/(kernel|droidian|ubuntu-touch|build)\.yml$|\.github/scripts/)' <<<"$files"; then
+              halium=true
+            fi
           fi
-          echo "twrp=$twrp" >> "$GITHUB_OUTPUT"
-          echo "pmos=$pmos" >> "$GITHUB_OUTPUT"
+          {
+            echo "twrp=$twrp"
+            echo "pmos=$pmos"
+            echo "halium=$halium"
+          } >> "$GITHUB_OUTPUT"
 
   kernel:
     uses: ./.github/workflows/kernel.yml
@@ -70,3 +82,51 @@ jobs:
     needs: changes
     if: needs.changes.outputs.pmos == 'true'
     uses: ./.github/workflows/postmarketos.yml
+
+  kernel-halium:
+    needs: changes
+    if: needs.changes.outputs.halium == 'true'
+    uses: ./.github/workflows/kernel.yml
+    with:
+      flavor: halium
+
+  # Does the halium config change the module ABI the stock vendor modules
+  # were built against? Report only (see halium/scripts/check-kmi.sh).
+  kmi-check:
+    needs: [kernel, kernel-halium]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: devonf-kernel
+          path: kmi/stock
+      - uses: actions/download-artifact@v4
+        with:
+          name: devonf-kernel-halium
+          path: kmi/halium
+      - name: Compare Module.symvers
+        run: |
+          set -euo pipefail
+          halium/scripts/check-kmi.sh --symvers \
+            kmi/stock/devonf-kernel-Module.symvers \
+            kmi/halium/devonf-kernel-Module.symvers | tee kmi-report.md
+          cat kmi-report.md >> "$GITHUB_STEP_SUMMARY"
+
+  droidian:
+    needs: kernel-halium
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/droidian.yml
+    with:
+      kernel_artifact: devonf-kernel-halium
+
+  ubuntu-touch:
+    needs: kernel-halium
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ubuntu-touch.yml
+    with:
+      kernel_artifact: devonf-kernel-halium

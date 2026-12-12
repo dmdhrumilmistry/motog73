@@ -40,7 +40,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q bc bison flex libssl-dev libelf-dev cpio lz4 python3 xz-utils
+          sudo apt-get install -y -q bc bison flex libssl-dev libelf-dev cpio lz4 python3 xz-utils kmod git
 
       - name: Cache AOSP clang r416183b
         uses: actions/cache@v4
@@ -65,7 +65,7 @@ jobs:
           case "$FLAVOR" in
             g73open)      extra=-g ;;
             postmarketos) extra=-p ;;
-            halium)       extra=-H ;;
+            halium)       extra='-H -V' ;;
             *)            extra= ;;
           esac
           # shellcheck disable=SC2086
@@ -93,6 +93,9 @@ jobs:
           cp "$OUT/dist/kernel.release"  dist-upload/devonf-kernel.release
           cp "$OUT/dist/Module.symvers"  dist-upload/devonf-kernel-Module.symvers
           cp "$OUT/dist/System.map"      dist-upload/devonf-kernel-System.map
+          if [ -f "$OUT/dist/vendor-modules.txt" ]; then
+            cp "$OUT/dist/vendor-modules.txt" dist-upload/devonf-kernel-vendor-modules.txt
+          fi
           echo "kernel_release=$(tr -d '\n' < dist-upload/devonf-kernel.release)" >> "$GITHUB_OUTPUT"
           ls -lh dist-upload
 

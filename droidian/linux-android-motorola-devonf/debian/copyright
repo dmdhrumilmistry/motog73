@@ -1,0 +1,22 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: linux-android-motorola-devonf
+Source: https://github.com/MotorolaMobilityLLC/kernel-mtk
+
+Files: *
+Copyright: Linus Torvalds and the Linux kernel contributors,
+           Motorola Mobility LLC (downstream changes)
+License: GPL-2
+ The prebuilt kernel image shipped in this package is licensed under the
+ GNU General Public License, version 2. The corresponding source is the
+ Motorola kernel tag named in debian/changelog, built with the
+ kernel/configs/halium.config fragment of this repository. On Debian systems
+ the license text is in /usr/share/common-licenses/GPL-2.
+
+Files: debian/*
+Copyright: 2026 devonf porters
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0. The license text is in
+ /usr/share/common-licenses/Apache-2.0.
+ .
+ debian/rules re-implements the installation steps of kernel-snippet.mk from
+ linux-packaging-snippets, (C) 2020 Eugenio "g7" Paolantonio, BSD-3-clause.

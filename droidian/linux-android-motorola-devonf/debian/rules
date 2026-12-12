@@ -1,0 +1,200 @@
+#!/usr/bin/make -f
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# Packages a PREBUILT kernel (prebuilt/Image.gz, kernel.release, config,
+# System.map and modules.tar.xz from the devonf-kernel-halium artifact) the way Droidian packages
+# its kernels: a linux-image-* package, a linux-bootimage-* package holding a
+# boot image with Halium's generic initramfs, and two "latest" metapackages.
+#
+# This is a re-implementation of the boot image and install parts of
+# /usr/share/linux-packaging-snippets/kernel-snippet.mk (BSD-3-clause,
+# Copyright (C) 2020 Eugenio "g7" Paolantonio), without the kernel build, the
+# DTB/dtbo/vendor_boot handling and the headers package. The stock
+# vendor_boot supplies the DTB and the board cmdline. Its first stage modules
+# do not match this kernel's symbol CRCs: the modules of this package come from
+# the same build (in-tree plus out-of-tree vendor modules), and
+# halium/scripts/vendor-boot-modules.sh puts them into a repacked vendor_boot.
+#
+# Targets:
+#   make -f debian/rules debian/control    generate debian/control from control.in
+#   dpkg-buildpackage -b -d --no-sign      build (needs the packages from control.in)
+
+include $(CURDIR)/debian/kernel-info.mk
+
+export DEB_HOST_MULTIARCH := $(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null)
+
+PREBUILT ?= $(CURDIR)/prebuilt
+OUT := $(CURDIR)/out
+KERNEL_RELEASE := $(shell tr -d '\n' < $(PREBUILT)/kernel.release 2>/dev/null)
+INITRAMFS_DIR := /usr/lib/$(DEB_HOST_MULTIARCH)/halium-generic-initramfs
+SNIPPETS := /usr/share/linux-packaging-snippets
+
+IMAGE_PKG := $(CURDIR)/debian/linux-image-$(KERNEL_RELEASE)
+BOOTIMAGE_PKG := $(CURDIR)/debian/linux-bootimage-$(KERNEL_RELEASE)
+FLASH_CONF := $(BOOTIMAGE_PKG)/lib/flash-bootimage/$(KERNEL_RELEASE).conf
+
+# The optional local override must never be "built" by the catch-all rule below
+$(CURDIR)/debian/kernel-info.local.mk: ;
+
+%:
+	dh $@
+
+debian/control: debian/control.in $(PREBUILT)/kernel.release
+	$(MAKE) -f debian/rules check-release
+	sed -e "s|@KERNEL_RELEASE@|$(KERNEL_RELEASE)|g" \
+		-e "s|@KERNEL_BASE_VERSION@|$(KERNEL_BASE_VERSION)|g" \
+		-e "s|@VARIANT@|$(VARIANT)|g" \
+		-e "s|@DEVICE_VENDOR@|$(DEVICE_VENDOR)|g" \
+		-e "s|@DEVICE_MODEL@|$(DEVICE_MODEL)|g" \
+		-e "s|@DEVICE_FULL_NAME@|$(DEVICE_FULL_NAME)|g" \
+		debian/control.in > $@
+
+check-release:
+	@test -n "$(KERNEL_RELEASE)" || { echo "E: $(PREBUILT)/kernel.release is missing or empty" >&2; exit 1; }
+	@case "$(KERNEL_RELEASE)" in \
+		$(KERNEL_BASE_VERSION)*) ;; \
+		*) echo "E: kernel release '$(KERNEL_RELEASE)' does not start with KERNEL_BASE_VERSION $(KERNEL_BASE_VERSION)" >&2; exit 1 ;; \
+	esac
+	@echo "$(KERNEL_RELEASE)" | grep -Eq '^[0-9][a-z0-9.+-]*$$' || { \
+		echo "E: kernel release '$(KERNEL_RELEASE)' cannot be used in a Debian package name" >&2; exit 1; }
+	@test -f $(PREBUILT)/Image.gz || { echo "E: $(PREBUILT)/Image.gz is missing" >&2; exit 1; }
+	@test -f $(PREBUILT)/modules.tar.xz || { echo "E: $(PREBUILT)/modules.tar.xz is missing" >&2; exit 1; }
+
+# Halium's generic initramfs, optionally with debian/initramfs-overlay on top.
+$(OUT)/initramfs:
+	mkdir -p $(OUT)
+	set -e; \
+	case "$(KERNEL_INITRAMFS_COMPRESSION)" in \
+		lz4) base=$(INITRAMFS_DIR)/initrd.img-halium-generic.lz4; unpack="lz4 -c -d"; pack="lz4 -9 -l" ;; \
+		gz)  base=$(INITRAMFS_DIR)/initrd.img-halium-generic; unpack="gunzip -c"; pack="gzip" ;; \
+		*)   echo "E: unknown KERNEL_INITRAMFS_COMPRESSION '$(KERNEL_INITRAMFS_COMPRESSION)'" >&2; exit 1 ;; \
+	esac; \
+	test -f "$$base" || { echo "E: $$base not found (linux-initramfs-halium-generic)" >&2; exit 1; }; \
+	if [ -d debian/initramfs-overlay ]; then \
+		tmpdir=$$(mktemp -d); \
+		( cd "$$tmpdir" && $$unpack "$$base" | cpio -id ); \
+		cp -a debian/initramfs-overlay/. "$$tmpdir"/; \
+		( cd "$$tmpdir" && find . | cpio -o -R 0:0 -H newc | $$pack ) > $@; \
+		rm -rf "$$tmpdir"; \
+	else \
+		cp "$$base" $@; \
+	fi
+
+$(OUT)/boot.img: $(OUT)/initramfs
+	set -e; \
+	args="--kernel $(PREBUILT)/Image.gz --header_version $(KERNEL_BOOTIMAGE_VERSION) --ramdisk $< --pagesize $(KERNEL_BOOTIMAGE_PAGE_SIZE)"; \
+	if [ "$(KERNEL_BOOTIMAGE_VERSION)" -lt 3 ]; then \
+		args="$$args --base $(KERNEL_BOOTIMAGE_BASE_OFFSET) --kernel_offset $(KERNEL_BOOTIMAGE_KERNEL_OFFSET) --ramdisk_offset $(KERNEL_BOOTIMAGE_INITRAMFS_OFFSET) --second_offset $(KERNEL_BOOTIMAGE_SECONDIMAGE_OFFSET) --tags_offset $(KERNEL_BOOTIMAGE_TAGS_OFFSET)"; \
+	fi; \
+	if [ -n "$(KERNEL_BOOTIMAGE_PATCH_LEVEL)" ]; then args="$$args --os_patch_level $(KERNEL_BOOTIMAGE_PATCH_LEVEL)"; fi; \
+	if [ -n "$(KERNEL_BOOTIMAGE_OS_VERSION)" ]; then args="$$args --os_version $(KERNEL_BOOTIMAGE_OS_VERSION)"; fi; \
+	mkbootimg $$args --cmdline '$(KERNEL_BOOTIMAGE_CMDLINE)' -o $@
+	@size=$$(stat -c %s $@); \
+	echo "I: boot.img is $$size bytes"; \
+	if [ -n "$(KERNEL_BOOTIMAGE_PARTITION_SIZE)" ] && [ "$$size" -gt "$(KERNEL_BOOTIMAGE_PARTITION_SIZE)" ]; then \
+		echo "E: boot.img exceeds the boot partition size $(KERNEL_BOOTIMAGE_PARTITION_SIZE)" >&2; exit 1; \
+	fi
+
+$(OUT)/vbmeta.img:
+	mkdir -p $(OUT)
+ifeq ($(DEVICE_VBMETA_REQUIRED),1)
+ifeq ($(DEVICE_VBMETA_IS_SAMSUNG),0)
+	avbtool make_vbmeta_image --flags 2 --padding_size 4096 --set_hashtree_disabled_flag --output $@
+else
+	avbtool make_vbmeta_image --flags 0 --padding_size 4096 --set_hashtree_disabled_flag --output $@
+endif
+else
+	touch $@
+endif
+
+override_dh_auto_configure:
+override_dh_auto_test:
+
+override_dh_auto_build: check-release $(OUT)/boot.img $(OUT)/vbmeta.img
+
+override_dh_auto_install: check-release kernel_install
+
+kernel_install:
+	mkdir -p $(IMAGE_PKG)/boot $(IMAGE_PKG)/lib/modules/$(KERNEL_RELEASE)
+	cp -v $(PREBUILT)/Image.gz $(IMAGE_PKG)/boot/$(KERNEL_BUILD_TARGET)-$(KERNEL_RELEASE)
+	cp -v $(PREBUILT)/config $(IMAGE_PKG)/boot/config-$(KERNEL_RELEASE)
+	cp -v $(PREBUILT)/System.map $(IMAGE_PKG)/boot/System.map-$(KERNEL_RELEASE)
+
+	# Modules: the tarball holds lib/modules/<release>/...; refuse any other release
+	set -e; \
+	dirs=$$(tar -tJf $(PREBUILT)/modules.tar.xz | sed -n 's|^\./||; s|^lib/modules/\([^/]*\)/.*|\1|p' | sort -u); \
+	if [ "$$dirs" != "$(KERNEL_RELEASE)" ]; then \
+		echo "E: modules.tar.xz holds '$$dirs', expected $(KERNEL_RELEASE)" >&2; exit 1; \
+	fi; \
+	tar -xJf $(PREBUILT)/modules.tar.xz -C $(IMAGE_PKG) --no-same-owner \
+		--exclude='lib/modules/*/build' --exclude='lib/modules/*/source'; \
+	if command -v depmod >/dev/null; then \
+		depmod -b $(IMAGE_PKG) $(KERNEL_RELEASE); \
+	else \
+		echo "W: depmod not found, using the modules.dep of the tarball" >&2; \
+	fi
+
+	mkdir -p $(BOOTIMAGE_PKG)/boot $(BOOTIMAGE_PKG)/lib/flash-bootimage
+	cp -v $(OUT)/boot.img $(BOOTIMAGE_PKG)/boot/boot.img-$(KERNEL_RELEASE)
+ifeq ($(DEVICE_VBMETA_REQUIRED),1)
+	cp -v $(OUT)/vbmeta.img $(BOOTIMAGE_PKG)/boot/vbmeta.img-$(KERNEL_RELEASE)
+endif
+
+	# flash-bootimage settings (same templates as upstream)
+ifeq ($(FLASH_ENABLED),1)
+	sed -e "s|@KERNEL_RELEASE@|$(KERNEL_RELEASE)|g" \
+		$(SNIPPETS)/linux-bootimage.postinst.in \
+			> $(CURDIR)/debian/linux-bootimage-$(KERNEL_RELEASE).postinst
+	chmod +x $(CURDIR)/debian/linux-bootimage-$(KERNEL_RELEASE).postinst
+
+	sed -e "s|@KERNEL_BASE_VERSION@|$(KERNEL_BASE_VERSION)|g" \
+		-e "s|@VARIANT@|$(VARIANT)|g" \
+		-e "s|@FLASH_INFO_MANUFACTURER@|$(FLASH_INFO_MANUFACTURER)|g" \
+		-e "s|@FLASH_INFO_MODEL@|$(FLASH_INFO_MODEL)|g" \
+		-e "s|@FLASH_INFO_CPU@|$(FLASH_INFO_CPU)|g" \
+		-e "s|@FLASH_INFO_DEVICE_IDS@|$(FLASH_INFO_DEVICE_IDS)|g" \
+		$(SNIPPETS)/flash-bootimage-template.in > $(FLASH_CONF)
+else
+	echo "FLASH_ENABLED=no" > $(FLASH_CONF)
+endif
+
+ifeq ($(KERNEL_BOOTIMAGE_GENERATE_VENDOR_BOOT),1)
+	cat $(SNIPPETS)/flash-bootimage-template-vendor_boot-extend.in >> $(FLASH_CONF)
+endif
+ifeq ($(FLASH_IS_LEGACY_DEVICE),1)
+ifeq ($(FLASH_IS_EXYNOS),1)
+	cat $(SNIPPETS)/flash-bootimage-template-legacy-exynos-extend.in >> $(FLASH_CONF)
+else
+	cat $(SNIPPETS)/flash-bootimage-template-legacy-extend.in >> $(FLASH_CONF)
+endif
+endif
+ifeq ($(FLASH_IS_AONLY),1)
+ifeq ($(FLASH_IS_EXYNOS),1)
+	cat $(SNIPPETS)/flash-bootimage-template-aonly-exynos-extend.in >> $(FLASH_CONF)
+else
+	cat $(SNIPPETS)/flash-bootimage-template-aonly-extend.in >> $(FLASH_CONF)
+endif
+endif
+ifeq ($(FLASH_USE_TELNET),1)
+	cat $(SNIPPETS)/flash-bootimage-template-telnet-extend.in >> $(FLASH_CONF)
+endif
+ifneq ($(KERNEL_IMAGE_WITH_DTB_OVERLAY),1)
+	cat $(SNIPPETS)/flash-bootimage-template-no-dtbo-extend.in >> $(FLASH_CONF)
+endif
+ifneq ($(DEVICE_VBMETA_REQUIRED),1)
+	cat $(SNIPPETS)/flash-bootimage-template-no-vbmeta.in >> $(FLASH_CONF)
+endif
+
+override_dh_auto_clean:
+	rm -rf $(OUT)
+	rm -f $(CURDIR)/debian/linux-*.postinst
+	dh_clean
+
+# Nothing to strip, no shared libraries, no sources to compress
+override_dh_strip:
+override_dh_dwz:
+override_dh_makeshlibs:
+override_dh_shlibdeps:
+
+.PHONY: check-release kernel_install

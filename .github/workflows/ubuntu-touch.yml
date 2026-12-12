@@ -1,0 +1,75 @@
+# Builds the Ubuntu Touch (Halium 14) boot image and root filesystem image.
+# Uses the shared "halium" kernel: either built here (kernel job) or taken from
+# an existing artifact (kernel_artifact, optionally from another run).
+name: Ubuntu Touch build
+
+on:
+  workflow_dispatch:
+    inputs: &inputs
+      kernel_artifact:
+        description: Kernel artifact to use (empty builds the halium kernel first)
+        type: string
+        default: ''
+      kernel_run_id:
+        description: Run id that holds kernel_artifact (empty means this run)
+        type: string
+        default: ''
+  workflow_call:
+    inputs: *inputs
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  kernel:
+    if: ${{ inputs.kernel_artifact == '' }}
+    uses: ./.github/workflows/kernel.yml
+    with:
+      flavor: halium
+
+  image:
+    needs: kernel
+    if: ${{ !cancelled() && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare runner
+        run: .github/scripts/prepare-runner.sh --free-disk --workdir /mnt/build
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q git curl lz4 cpio xz-utils zstd fakeroot jq wget \
+            android-sdk-libsparse-utils e2fsprogs python3 lvm2 util-linux
+
+      - name: Download kernel
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.kernel_artifact || needs.kernel.outputs.artifact_name || 'devonf-kernel-halium' }}
+          path: kernel-artifact
+          run-id: ${{ inputs.kernel_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Build Ubuntu Touch images
+        env:
+          OUT: /mnt/build/out
+        run: |
+          ls -l kernel-artifact
+          ubuntu-touch/build.sh --kernel-dir kernel-artifact --out "$OUT" --rootfs
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: devonf-ubuntu-touch
+          path: |
+            /mnt/build/out/boot.img
+            /mnt/build/out/vbmeta-disabled.img
+            /mnt/build/out/ubuntu.img.zst
+            /mnt/build/out/device_devonf.tar.xz
+            /mnt/build/out/SHA256SUMS
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 30 }}
+          if-no-files-found: error
+          compression-level: 0

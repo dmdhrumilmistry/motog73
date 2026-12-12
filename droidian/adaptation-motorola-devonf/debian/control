@@ -1,0 +1,28 @@
+Source: adaptation-motorola-devonf
+Section: metapackages
+Priority: optional
+Maintainer: devonf porters <noreply@localhost>
+Build-Depends: debhelper-compat (= 13),
+               debhelper (>= 13),
+Standards-Version: 4.6.2
+
+Package: adaptation-motorola-devonf
+Architecture: arm64
+Depends: ${misc:Depends},
+         linux-bootimage-motorola-devonf,
+         adaptation-hybris-api34-phone-dual-sim,
+         adaptation-motorola-devonf-configs,
+         droidian-quirks-full-resize,
+Recommends: droidian-camera,
+            droidian-fpd,
+            fpd-unlock,
+Description: adaptation-motorola-devonf - meta
+ Motorola moto g73 5G (devonf) api34 adaptation metapackage
+
+Package: adaptation-motorola-devonf-configs
+Architecture: arm64
+Depends: ${misc:Depends},
+         adaptation-motorola-devonf (= ${binary:Version}),
+Description: Motorola moto g73 5G's specific adaptation configs
+ Device specific configuration of the moto g73 5G (devonf): Phosh output
+ scale, oFono binder settings, Wi-Fi, firmware path and vendor module loading helpers.

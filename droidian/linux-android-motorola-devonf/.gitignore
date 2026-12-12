@@ -1,0 +1,14 @@
+# Generated from debian/control.in by "make -f debian/rules debian/control"
+debian/control
+# Prebuilt kernel artifact, filled in by droidian/ci/build-kernel-debs.sh
+prebuilt/
+out/
+# Local overrides (boot image patch level etc.), never committed
+debian/kernel-info.local.mk
+debian/*.debhelper*
+debian/*.substvars
+debian/.debhelper/
+debian/files
+debian/linux-image-*/
+debian/linux-bootimage-*/
+debian/linux-*.postinst
