@@ -12,7 +12,7 @@
 #
 #   <image> can be an ext4 image, an Android sparse image (needs simg2img)
 #   or a Droidian userdata image holding an LVM volume group "droidian"
-#   (volume droidian-rootfs).
+#   (logical volume droidian-rootfs, device droidian-droidian--rootfs).
 #
 set -euo pipefail
 
@@ -61,8 +61,22 @@ if [[ "$(blkid -o value -s TYPE "$LOOP" 2>/dev/null || true)" == "LVM2_member" ]
     pvscan --cache "$LOOP" >/dev/null 2>&1 || true
     if vgchange -ay droidian >/dev/null 2>&1; then
         VG_ACTIVE=1
-        TARGET=/dev/mapper/droidian-rootfs
-        [[ -b "$TARGET" ]] || { echo "error: $TARGET missing after vgchange" >&2; exit 1; }
+        # The logical volume is called "droidian-rootfs" in the volume group
+        # "droidian" (rootfs-templates genimage.sh), so device-mapper names it
+        # droidian-droidian--rootfs. Create the nodes if udev has not.
+        udevadm settle >/dev/null 2>&1 || true
+        vgmknodes droidian >/dev/null 2>&1 || true
+        TARGET=""
+        for dev in /dev/mapper/droidian-droidian--rootfs /dev/droidian/droidian-rootfs \
+            /dev/mapper/droidian-rootfs /dev/droidian/rootfs; do
+            if [[ -b "$dev" ]]; then TARGET="$dev"; break; fi
+        done
+        if [[ -z "$TARGET" ]]; then
+            echo "error: no rootfs logical volume in volume group 'droidian'" >&2
+            lvs droidian >&2 2>/dev/null || true
+            exit 1
+        fi
+        echo ">> Root filesystem: $TARGET"
     elif [[ "$(blkid -o value -s TYPE "$LOOP" 2>/dev/null || true)" != ext4 ]]; then
         echo "error: no ext4 filesystem or 'droidian' volume group found in $IMAGE" >&2
         exit 1
