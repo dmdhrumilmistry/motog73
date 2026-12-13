@@ -34,6 +34,7 @@ device and must never be committed.
 | `usr/libexec/devonf-halium/wlan-enable.sh` + `devonf-wlan-enable.service` | Wait for `/dev/wmtWifi`, optional NVRAM write, power Wi-Fi on. Never fatal. NVRAM file is only used if `DEVONF_WIFI_NVRAM` is set in `/etc/default/devonf-halium` |
 | `usr/libexec/devonf-halium/firmware-path.sh` + `devonf-firmware-path.service` | Point the firmware loader at `/vendor/firmware` |
 | `usr/libexec/devonf-halium/vendor-modules.sh` + `devonf-vendor-modules.service` | Before `lxc@android.service`: `modprobe` every module of the stock `modules.load` (vendor partitions) from our own `/lib/modules/$(uname -r)`, so the Android vendor init finds them loaded. Missing modules are logged, never fatal |
+| `usr/libexec/devonf-halium/ueventd-rules.sh` + `devonf-ueventd-rules.service` | Before `lxc@android.service`: turn the `ueventd.rc` files of system/vendor/odm into udev rules (`/run/udev/rules.d/70-devonf-ueventd.rules`) and apply the sysfs permissions, so the HALs can open their nodes on the host `/dev`. Invalid lines are skipped, never fatal |
 | `usr/libexec/devonf-halium/mark-boot-successful.sh` + `devonf-mark-boot-successful.service` | `bootctl mark-boot-successful` inside the Android container, if present |
 | `etc/NetworkManager/conf.d/devonf-unmanaged.conf` | Keep NetworkManager off `p2p0`, `ap0`, `wlan1` |
 

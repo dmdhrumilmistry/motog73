@@ -1,0 +1,4 @@
+# Same module options as the other MediaTek Droidian ports (Volla Phone X23/Quintus),
+# for call audio routing. Included by the default.pa of pulseaudio-config-droid
+# (.ifexists /etc/pulse/arm_droid_card_custom.pa).
+load-module module-droid-card rate=48000 voice_virtual_stream=true output_deep_buffer=false hw_volume=false

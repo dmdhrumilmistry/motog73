@@ -1,0 +1,17 @@
+[Unit]
+Description=Apply the vendor ueventd.rc permissions through udev
+# The Android container uses the host's /dev, which udev creates, so the
+# ueventd.rc of the vendor partitions (mounted by android-mount.service) never
+# takes effect. The units are ordered before the container so that the HALs
+# find their device nodes and sysfs attributes accessible.
+After=android-mount.service devonf-vendor-modules.service systemd-udevd.service
+Wants=systemd-udevd.service
+Before=lxc@android.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/devonf-halium/ueventd-rules.sh
+
+[Install]
+WantedBy=multi-user.target

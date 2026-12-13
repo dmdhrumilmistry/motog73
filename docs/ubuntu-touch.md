@@ -113,6 +113,9 @@ Files in [`ubuntu-touch/overlay/system`](../ubuntu-touch/overlay/system):
 
 The shared `halium/common/` files (Wi-Fi enable, firmware path, vendor module
 loading, mark boot successful, NetworkManager) are added by `build.sh` and enabled in the image.
+The vendor `ueventd.rc` permissions are applied the same way as on Droidian:
+`devonf-ueventd-rules.service` generates `/run/udev/rules.d/70-devonf-ueventd.rules`
+at every boot (see [halium.md](halium.md)).
 `deviceinfo` follows the upstream
 [halium-generic-adaptation-build-tools](https://gitlab.com/ubports/porting/community-ports/halium-generic-adaptation-build-tools)
 format; its kernel fields are documentation for a future upstream submission,

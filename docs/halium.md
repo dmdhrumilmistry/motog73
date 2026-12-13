@@ -113,6 +113,49 @@ volume group and the mount on exit.
 - `fastboot boot boot.img` tests an image without flashing it.
 - Wi-Fi: check `journalctl -u devonf-wlan-enable` and that `/dev/wmtWifi` exists.
 
+## Vendor ueventd permissions (udev rules)
+
+On Droidian and Ubuntu Touch the Android container runs on the HOST's `/dev`,
+which the host udev creates. The vendor `ueventd.rc`, which on Android sets the
+owner, group and mode of the device nodes and of some sysfs attributes, is
+therefore never applied, and the vendor HALs (camera, torch, vibrator, lights,
+fingerprint, NFC, GPS, audio) fail to open their nodes. Droidian's generic
+adaptation converts the files once into a persistent rules file;
+`devonf-ueventd-rules.service` does it at every boot instead, so that an OTA
+that changes the vendor partition is followed automatically and nothing is
+written persistently.
+
+- Input (later files override earlier ones): `system/etc/ueventd.rc`,
+  `ueventd.rc`, then `vendor/etc/ueventd.rc`, `vendor/ueventd.rc`, then the
+  `odm` equivalents, under `/`, `/android` (and `/var/lib/lxc/android/rootfs`
+  for system). The files are untrusted: every field is validated and invalid
+  lines are counted and skipped.
+- `/dev/<path> <mode> <user> <group>` becomes
+  `ENV{DEVNAME}=="/dev/<path>", ACTION!="remove", OWNER=…, GROUP=…, MODE=…`
+  (DEVNAME, not KERNEL, because nodes such as `/dev/snd/*` or
+  `/dev/dma_heap/*` live in subdirectories; `ACTION!="remove"` so the rules
+  also apply to later `change` events). `/dev/block/by-name` style symlink
+  paths are skipped. The same owner, group and mode are applied directly to
+  the matching device nodes that already exist (character and block devices
+  only, never symlinks), so no global `udevadm trigger` is needed: replaying
+  change events for every device would disturb network, battery and block
+  devices.
+- `/sys/<path> <attr> <mode> <user> <group>` (for example the vibrator
+  `activate` attribute) cannot be expressed as a rule for a path glob, so the
+  script expands the glob and runs `chown`/`chmod` itself.
+- Name mapping follows Droidian's android-base-passwd: Android users keep
+  their names; Android groups are prefixed `android_`, except `root`, `system`
+  and `radio`, because Debian already has groups such as `audio` or `video`
+  with other GIDs. A user or group that does not exist maps to `root`.
+- Output: `/run/udev/rules.d/70-devonf-ueventd.rules`, followed by
+  `udevadm control --reload` so that nodes created later (modules loaded
+  after boot) match. Never fatal.
+
+Inspect with `cat /run/udev/rules.d/70-devonf-ueventd.rules`,
+`journalctl -u devonf-ueventd-rules` (one line summary: files, rules, device
+nodes, sysfs entries, skipped lines) and `udevadm info /dev/<node>`; `ls -l` shows the
+resulting owner and mode. This is untested on hardware.
+
 ## Pitfalls
 
 - Module/kernel mismatch (flash the matching `boot` and repacked `vendor_boot`, see KMI above); firmware path timing (`devonf-firmware-path.service`).
