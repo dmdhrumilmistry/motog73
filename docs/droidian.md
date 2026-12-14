@@ -33,8 +33,8 @@ No official Droidian API 34 device exists yet. The port uses Droidian's
 | Bluetooth | medium |
 | Calls, SMS, mobile data | medium (radio HAL may be AIDL, see below) |
 | VoLTE | low |
-| Audio | medium |
-| Camera | medium to low |
+| Audio | medium (custom droid-card options, see below) |
+| Camera | medium to low (needs the generated vendor ueventd rules) |
 | GPS | medium |
 | Fingerprint | low to medium |
 | Sensors | medium |
@@ -170,6 +170,32 @@ code is the same default.
 - Container: `systemctl status lxc@android`, `lxc-info -n android`,
   `journalctl -u lxc@android`.
 - Wi-Fi: `journalctl -u devonf-wlan-enable` and `ls /dev/wmtWifi`.
+- Device node and sysfs permissions: the HALs run on the host `/dev`, so the
+  vendor `ueventd.rc` is translated by `devonf-ueventd-rules.service`
+  ([halium.md](halium.md)). Check `cat /run/udev/rules.d/70-devonf-ueventd.rules`
+  and `journalctl -u devonf-ueventd-rules`.
+- Camera: needs the vendor camera HAL permissions from the generated rules.
+  Check `ls -l /dev/camera-* /dev/kd_camera_hw /dev/seninf /dev/flashlight /dev/dma_heap/`.
+  Test with `gst-launch-1.0 droidcamsrc ! fakesink` or the Camera app. Tuning
+  file `/usr/lib/droidian/device/droidian-camera.conf`: `[General]` with
+  `backend=aal` or `gst`, and `blacklist=` (comma separated camera IDs) to hide
+  auxiliary, depth or logical cameras. The sensors per the kernel config are
+  an OV50A (50 MP main), S5K4H7 (8 MP ultrawide) and HI1634Q (16 MP front).
+- Torch: flashlightd turns it on through the camera HAL
+  (`droidcamsrc video-torch=true`), so it depends on the camera working.
+- Haptics and notification LED: feedbackd drives the Android vibrator and
+  lights HAL. The vibrator is the kernel LED-class `vibrator`
+  (`CONFIG_LEDS_REGULATOR_VIBRATOR`), so its sysfs permissions come from the
+  vendor `ueventd.rc` (applied by the same service).
+- NFC: NXP SN1xx with `nfcd` and `nfcd-binder-plugin`; check
+  `systemctl status nfcd`.
+- Fingerprint: FPC or Chipone sensor via `droidian-fpd`; enrol with
+  `droidian-fpd-client` or the settings GUI.
+- Audio: `/etc/pulse/arm_droid_card_custom.pa` (installed by the configs
+  package) loads `module-droid-card` with the options of the other MediaTek
+  ports (48 kHz, virtual voice stream, no deep buffer, no HW volume). Phosh also
+  gets `WLR_HWC_SYSFS_BACKLIGHT=1` (backlight through sysfs) and the hostname
+  hint is `moto-g73`. None of this is tested on hardware.
 - Modem: oFono needs the right radio HAL. `/etc/ofono/binder.d/devonf.conf`
   assumes the HIDL `IRadio` 1.6 (`radioInterface = 1.6`); if the vendor only
   has the AIDL radio HAL, use the commented AIDL variant. Verify with

@@ -230,7 +230,7 @@ ok "vendor-boot-modules swaps modules, drops/adds modules and rewrites modules.d
 
 # 8. common files: scripts are valid sh, units reference existing scripts.
 for s in "$ROOT"/halium/common/usr/libexec/devonf-halium/*.sh; do
-    sh -n "$s" || fail "syntax error in $s"
+    if head -n1 "$s" | grep -q bash; then bash -n "$s" || fail "syntax error in $s"; else sh -n "$s" || fail "syntax error in $s"; fi
 done
 for u in "$ROOT"/halium/common/lib/systemd/system/*.service; do
     p="$(sed -n 's/^ExecStart=//p' "$u" | head -n1)"
@@ -239,5 +239,58 @@ done
 grep -q 'unmanaged-devices=interface-name:p2p0' "$ROOT/halium/common/etc/NetworkManager/conf.d/devonf-unmanaged.conf" \
     || fail "NetworkManager config wrong"
 ok "halium/common files are consistent"
+
+# 11. ueventd-rules: synthetic ueventd.rc files become udev rules and sysfs actions.
+mkdir -p ue/sys/devices/platform/a-vibrator ue/sys/devices/platform/b-vibrator ue/rules
+: > ue/sys/devices/platform/a-vibrator/activate
+{
+    printf '# comment only\n/dev/null 0666 root root\r\n/dev/dma_heap/system 0444 system system  # trailing\n'
+    printf '/dev/camera-isp 0666 system camera\n/dev/snd/* 0660 system audio\n'
+    printf '/dev/block/by-name/boot 0640 root system\n/dev/bad-mode 9999 root root\n/dev/../etc/shadow 0666 root root\n'
+    printf '/dev/mystery 0600 nobody nogroup\n'
+    printf 'subsystem sound\n    devname uevent_devname\n    dirname /dev/snd\n'
+    printf '/sys/devices/platform/*vibrator* activate 0660 system system\n'
+} > ue/system.rc
+printf '/dev/camera-isp 0660 system camera\n' > ue/vendor.rc
+printf 'root:x:0:0:::\nsystem:x:1000:1000:::\nradio:x:1001:1001:::\n' > ue/passwd
+printf 'root:x:0:\nsystem:x:1000:\nradio:x:1001:\nandroid_camera:x:3001:\nandroid_audio:x:3002:\naudio:x:29:\n' > ue/group
+ue_run() {
+    DEVONF_UEVENTD_FILES="$T/ue/system.rc $T/ue/vendor.rc $T/ue/system.rc" DEVONF_PASSWD_FILE="$T/ue/passwd" \
+        DEVONF_GROUP_FILE="$T/ue/group" DEVONF_UDEV_RULES_DIR="$T/ue/rules" DEVONF_SYSFS_ROOT="$T/ue/sys-root" \
+        DEVONF_DRY_RUN=1 "$ROOT/halium/common/usr/libexec/devonf-halium/ueventd-rules.sh"
+}
+mkdir -p ue/sys-root/dev && cp -a ue/sys ue/sys-root/
+: > ue/sys-root/dev/null # a regular file, not a device node: must be left alone
+ue_mknod=0
+mknod ue/sys-root/dev/camera-isp c 1 3 2>/dev/null && ue_mknod=1 # needs root
+ue_run > ue.out || fail "ueventd-rules failed"
+R=ue/rules/70-devonf-ueventd.rules
+rule() { echo "ENV{DEVNAME}==\"$1\", ACTION!=\"remove\", OWNER=\"$2\", GROUP=\"$3\", MODE=\"$4\""; }
+grep -qxF "$(rule /dev/null root root 0666)" $R || fail "/dev/null rule missing or CRLF not stripped"
+grep -qxF "$(rule /dev/dma_heap/system system system 0444)" $R || fail "dma_heap rule missing"
+grep -qxF "$(rule '/dev/snd/*' system android_audio 0660)" $R || fail "audio group not mapped to android_audio"
+grep -qxF "$(rule /dev/camera-isp system android_camera 0666)" $R || fail "camera rule missing"
+grep -qxF "$(rule /dev/mystery root root 0600)" $R || fail "unknown user/group not mapped to root"
+grep -q 'by-name\|bad-mode\|shadow\|devname\|dirname' $R && fail "skipped line leaked into the rules"
+[[ "$(grep -c 'camera-isp' $R)" == 2 ]] || fail "camera-isp not emitted twice (system + vendor)"
+[[ "$(grep -n 'camera-isp' $R | tail -n1)" == *'MODE="0660"'* ]] || fail "vendor file does not come last"
+[[ "$(grep -c '^# input: ' $R)" == 2 ]] || fail "duplicate input file not removed"
+grep -q 'ACTION=="add"\|KERNEL==' $R && fail "rules use ACTION==add or KERNEL=="
+grep -q '2 input files, 6 udev rules.*1 sysfs entries, 2 lines skipped' ue.out || fail "summary wrong: $(tail -n1 ue.out)"
+grep -qx "chown system:system $T/ue/sys-root/sys/devices/platform/a-vibrator/activate" ue.out || fail "sysfs chown missing"
+grep -qx "chmod 0660 $T/ue/sys-root/sys/devices/platform/a-vibrator/activate" ue.out || fail "sysfs chmod missing"
+grep -q 'b-vibrator' ue.out && fail "sysfs dir without the attribute was touched"
+grep -q "$T/ue/sys-root/dev/null" ue.out && fail "regular file under /dev was touched"
+if ((ue_mknod)); then
+    N="$T/ue/sys-root/dev/camera-isp"
+    grep -qx "chown system:android_camera $N" ue.out || fail "device node chown missing"
+    [[ "$(grep "^chmod .* $N\$" ue.out | tail -n1)" == "chmod 0660 $N" ]] || fail "vendor mode not applied last to the node"
+    grep -q ', 2 device nodes, ' ue.out || fail "device node count wrong: $(tail -n1 ue.out)"
+fi
+# no input at all: stale output is removed, exit 0
+DEVONF_UEVENTD_FILES="$T/ue/nothing.rc" DEVONF_UDEV_RULES_DIR="$T/ue/rules" DEVONF_DRY_RUN=1 \
+    "$ROOT/halium/common/usr/libexec/devonf-halium/ueventd-rules.sh" >/dev/null || fail "failed without input"
+[[ ! -e $R ]] || fail "stale rules kept"
+ok "ueventd-rules builds udev rules and sysfs actions with name mapping and ordering"
 
 echo "All $pass halium tests passed."
