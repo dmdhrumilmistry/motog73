@@ -116,6 +116,12 @@ loading, mark boot successful, NetworkManager) are added by `build.sh` and enabl
 The vendor `ueventd.rc` permissions are applied the same way as on Droidian:
 `devonf-ueventd-rules.service` generates `/run/udev/rules.d/70-devonf-ueventd.rules`
 at every boot (see [halium.md](halium.md)).
+The Bluetooth address is provided the same way as on Droidian:
+`/usr/bin/droid/droid-get-bt-address.sh` (run by bluebinder's
+`bluebinder_post.sh`) writes `/var/lib/bluetooth/board-address` from the
+MediaTek nvdata. Check `cat /var/lib/bluetooth/board-address` and
+`journalctl -u bluebinder`. Untested on hardware.
+
 `deviceinfo` follows the upstream
 [halium-generic-adaptation-build-tools](https://gitlab.com/ubports/porting/community-ports/halium-generic-adaptation-build-tools)
 format; its kernel fields are documentation for a future upstream submission,

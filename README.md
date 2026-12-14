@@ -28,7 +28,7 @@ Motorola's matching open source kernel release.
 
 ## Download prebuilt
 
-GitHub Actions can build the kernel, TWRP and a postmarketOS image for you.
+GitHub Actions can build the kernel, TWRP, postmarketOS, Droidian and Ubuntu Touch for you.
 Builds are published as prereleases on the
 [Releases page](https://github.com/dmdhrumilmistry/motog73/releases).
 
@@ -40,7 +40,13 @@ Builds are published as prereleases on the
 | `devonf-kernel-Image.gz`, `devonf-kernel-mt6855.dtb`, `devonf-kernel-modules.tar.xz`, `devonf-kernel-config`, `devonf-kernel.release` | Kernel built from Motorola's source ([docs/kernel.md](docs/kernel.md)) |
 | `devonf-twrp-recovery-ramdisk.cpio.lz4` | TWRP recovery ramdisk. **Not flashable as is:** repack it into your own stock `vendor_boot` ([docs/recovery.md](docs/recovery.md)) |
 | `devonf-pmos-<ui>-rootfs.img.xz`, `devonf-pmos-boot.img`, maybe `devonf-pmos-vendor_boot.img` | postmarketOS image ([docs/linux.md](docs/linux.md)) |
+| `droidian-*.zip` | Droidian fastboot package ([docs/droidian.md](docs/droidian.md)) |
+| `devonf-ubuntu-touch-boot.img`, `devonf-ubuntu-touch-vbmeta-disabled.img`, `devonf-ubuntu-touch-ubuntu.img.zst` | Ubuntu Touch image ([docs/ubuntu-touch.md](docs/ubuntu-touch.md)) |
 | `SHA256SUMS` | Checksums of all assets |
+
+Both Droidian and Ubuntu Touch need your own repacked `vendor_boot`; an image
+over GitHub's 2 GiB asset limit is left out of the release and noted in its
+notes.
 
 Verify your downloads before using them:
 

@@ -120,7 +120,15 @@ version.
    Keep the output next to your backups; never share it, it contains your
    stock vendor ramdisk.
 
-3. Unpack the `droidian-*.zip` and flash. `./flash_all.sh` from the zip does
+3. Flash the repacked `vendor_boot` to both slots first (`flash_all.sh`
+   does not know it, and it reboots when it is done):
+
+   ```
+   fastboot flash vendor_boot_a vendor_boot-halium.img
+   fastboot flash vendor_boot_b vendor_boot-halium.img
+   ```
+
+   Then unpack the `droidian-*.zip` and run `./flash_all.sh` from it. It does
    the following (it checks `fastboot getvar product` against `devonf`):
 
    ```
@@ -130,14 +138,6 @@ version.
    fastboot flash vbmeta_b vbmeta.img
    fastboot flash userdata userdata.img   # erases all Android data
    fastboot reboot
-   ```
-
-   Flash the repacked `vendor_boot` to both slots as well, before the reboot
-   (`flash_all.sh` does not know it):
-
-   ```
-   fastboot flash vendor_boot_a vendor_boot-halium.img
-   fastboot flash vendor_boot_b vendor_boot-halium.img
    ```
 
    Do **not** flash or erase `dtbo`, `super`, `vendor*` (other than the
@@ -187,6 +187,12 @@ code is the same default.
   lights HAL. The vibrator is the kernel LED-class `vibrator`
   (`CONFIG_LEDS_REGULATOR_VIBRATOR`), so its sysfs permissions come from the
   vendor `ueventd.rc` (applied by the same service).
+- Bluetooth: MediaTek keeps the address in nvram, so bluebinder gets it from
+  `/usr/bin/droid/droid-get-bt-address.sh` (shared `halium/common`, run by
+  `bluebinder_post.sh`), which writes `/var/lib/bluetooth/board-address` from
+  `/mnt/vendor/nvdata/APCFG/APRDEB/BT_Addr` and keeps a valid file you put
+  there yourself. Check `cat /var/lib/bluetooth/board-address` and
+  `journalctl -u bluebinder`. Untested on hardware.
 - NFC: NXP SN1xx with `nfcd` and `nfcd-binder-plugin`; check
   `systemctl status nfcd`.
 - Fingerprint: FPC or Chipone sensor via `droidian-fpd`; enrol with

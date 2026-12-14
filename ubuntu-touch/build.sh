@@ -107,7 +107,7 @@ echo ">> Assembling the device tarball"
 # Shared device files (Wi-Fi, firmware path, boot-successful) go in first; the
 # upstream script then merges ubuntu-touch/overlay/ and moves lib/ to usr/lib.
 cp -a "$ROOT/halium/common/." "$WORK/tmp/system/"
-chmod 755 "$WORK/tmp/system/usr/libexec/devonf-halium/"*.sh
+chmod 755 "$WORK/tmp/system/usr/libexec/devonf-halium/"*.sh "$WORK/tmp/system/usr/bin/droid/"*.sh
 # Our kernel modules (in-tree and out-of-tree vendor modules, lib/modules/<release>).
 tar -xJf "$MODULES" -C "$WORK/tmp/system" --no-same-owner \
     --exclude='lib/modules/*/build' --exclude='lib/modules/*/source'

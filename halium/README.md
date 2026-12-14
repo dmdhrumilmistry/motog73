@@ -35,6 +35,7 @@ device and must never be committed.
 | `usr/libexec/devonf-halium/firmware-path.sh` + `devonf-firmware-path.service` | Point the firmware loader at `/vendor/firmware` |
 | `usr/libexec/devonf-halium/vendor-modules.sh` + `devonf-vendor-modules.service` | Before `lxc@android.service`: `modprobe` every module of the stock `modules.load` (vendor partitions) from our own `/lib/modules/$(uname -r)`, so the Android vendor init finds them loaded. Missing modules are logged, never fatal |
 | `usr/libexec/devonf-halium/ueventd-rules.sh` + `devonf-ueventd-rules.service` | Before `lxc@android.service`: turn the `ueventd.rc` files of system/vendor/odm into udev rules (`/run/udev/rules.d/70-devonf-ueventd.rules`) and apply the sysfs permissions, so the HALs can open their nodes on the host `/dev`. Invalid lines are skipped, never fatal |
+| `usr/bin/droid/droid-get-bt-address.sh` | Run by bluebinder's `bluebinder_post.sh` before its own address lookup: read the Bluetooth address (first 6 bytes of `/mnt/vendor/nvdata/APCFG/APRDEB/BT_Addr`, host or through the Android container) after `vendor.service.nvram_init` is `Ready` (bounded wait, `DEVONF_BT_WAIT`), validate it and write `/var/lib/bluetooth/board-address`. Keeps an existing valid file. Never fatal |
 | `usr/libexec/devonf-halium/mark-boot-successful.sh` + `devonf-mark-boot-successful.service` | `bootctl mark-boot-successful` inside the Android container, if present |
 | `etc/NetworkManager/conf.d/devonf-unmanaged.conf` | Keep NetworkManager off `p2p0`, `ap0`, `wlan1` |
 
