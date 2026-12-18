@@ -63,6 +63,58 @@ docs/linux.md.
 
 The default login is `user` / `147147`. Change the password immediately.
 
+## Droidian
+
+Only if `droidian-*.zip` is part of this release. This wipes Android user
+data. You need your own repacked `vendor_boot-halium.img`
+(`halium/scripts/vendor-boot-modules.sh`, see docs/droidian.md), because the
+stock vendor modules do not load on this kernel.
+
+Flash your repacked `vendor_boot` first: `flash_all.sh` does not know it and
+reboots when it is done.
+
+```
+fastboot getvar snapshot-update-status    # must print "none"
+fastboot flash vendor_boot_a vendor_boot-halium.img
+fastboot flash vendor_boot_b vendor_boot-halium.img
+unzip droidian-*.zip
+cd droidian-*/
+./flash_all.sh
+```
+
+The first boot resizes the LVM volume and takes a while. The default login is
+`droidian` / `1234`; change it. See docs/droidian.md.
+
+## Ubuntu Touch
+
+Only if the `devonf-ubuntu-touch-*` files are part of this release. This
+wipes Android user data and removes the `product_a` and `system_ext_a`
+logical partitions. You need your own repacked `vendor_boot-halium.img`
+(see docs/ubuntu-touch.md).
+
+```
+unzstd devonf-ubuntu-touch-ubuntu.img.zst
+fastboot getvar snapshot-update-status    # must print "none"
+fastboot flash boot_a devonf-ubuntu-touch-boot.img
+fastboot flash boot_b devonf-ubuntu-touch-boot.img
+fastboot flash vbmeta_a devonf-ubuntu-touch-vbmeta-disabled.img
+fastboot flash vbmeta_b devonf-ubuntu-touch-vbmeta-disabled.img
+fastboot flash vendor_boot_a vendor_boot-halium.img
+fastboot flash vendor_boot_b vendor_boot-halium.img
+fastboot reboot fastboot
+fastboot delete-logical-partition product_a
+fastboot delete-logical-partition system_ext_a
+fastboot flash system_a devonf-ubuntu-touch-ubuntu.img
+fastboot set_active a
+fastboot reboot bootloader
+fastboot format:ext4 userdata
+fastboot reboot
+```
+
+The full procedure, including freeing more space in `super`, is in
+docs/ubuntu-touch.md. The image is a development image with an open sshd;
+set a password early.
+
 ## Restore stock
 
 ```

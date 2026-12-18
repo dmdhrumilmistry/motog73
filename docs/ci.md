@@ -15,7 +15,7 @@ yet.
 | `droidian.yml` | manual dispatch, reusable | kernel + about 1 to 1.5 h (arm64 runners) | Artifacts `devonf-droidian-kernel-debs`, `devonf-droidian-adaptation-debs`, `devonf-droidian` (fastboot zip, `boot.img`, `vbmeta.img`, `SHA256SUMS`) |
 | `ubuntu-touch.yml` | manual dispatch, reusable | kernel + about 30 min | Artifact `devonf-ubuntu-touch` (`boot.img`, `vbmeta-disabled.img`, `ubuntu.img.zst`, `device_devonf.tar.xz`, `SHA256SUMS`) |
 | `build.yml` | pull requests (see below), manual dispatch | all of the above | Build only: workflow artifacts, never a release. Also builds the `halium` kernel flavor (`devonf-kernel-halium`) and reports module ABI (KMI) differences against the stock-config kernel in the job summary |
-| `release.yml` | tag push `v*`, manual dispatch with `release_tag` | all of the above | Prerelease (tag) or draft release (dispatch) with all assets |
+| `release.yml` | tag push `v*`, manual dispatch with `release_tag` | all of the above | Prerelease (tag) or draft release (dispatch) with all assets: kernel, TWRP, postmarketOS, the Droidian zip and the Ubuntu Touch files (renamed `devonf-ubuntu-touch-*` so they do not collide). Builds the `halium` kernel once for both. A failing image job does not block the release; a file over 2 GiB is dropped with a warning and a note |
 | `publish-release.yml` | manual dispatch with `tag` | seconds | Publishes a draft from `release.yml`; GitHub creates the tag |
 | `rom.yml` | manual dispatch | many hours | LineageOS artifact, self-hosted runner only, never released |
 

@@ -232,6 +232,10 @@ ok "vendor-boot-modules swaps modules, drops/adds modules and rewrites modules.d
 for s in "$ROOT"/halium/common/usr/libexec/devonf-halium/*.sh; do
     if head -n1 "$s" | grep -q bash; then bash -n "$s" || fail "syntax error in $s"; else sh -n "$s" || fail "syntax error in $s"; fi
 done
+for s in "$ROOT"/halium/common/usr/bin/droid/*.sh; do
+    [[ -x "$s" ]] || fail "$s is not executable"
+    bash -n "$s" || fail "syntax error in $s"
+done
 for u in "$ROOT"/halium/common/lib/systemd/system/*.service; do
     p="$(sed -n 's/^ExecStart=//p' "$u" | head -n1)"
     [[ -x "$ROOT/halium/common$p" ]] || fail "$u: $p missing or not executable"
@@ -292,5 +296,39 @@ DEVONF_UEVENTD_FILES="$T/ue/nothing.rc" DEVONF_UDEV_RULES_DIR="$T/ue/rules" DEVO
     "$ROOT/halium/common/usr/libexec/devonf-halium/ueventd-rules.sh" >/dev/null || fail "failed without input"
 [[ ! -e $R ]] || fail "stale rules kept"
 ok "ueventd-rules builds udev rules and sysfs actions with name mapping and ordering"
+
+# 12. droid-get-bt-address: nvram fixtures become a bluebinder board-address.
+BT="$ROOT/halium/common/usr/bin/droid/droid-get-bt-address.sh"
+mkdir -p bt
+printf '\x00\x11\x22\xaa\xbb\xcc\x99\x99' > bt/good          # trailing bytes are ignored
+printf '\x00\x00\x00\x00\x00\x00' > bt/zero
+printf '\xff\xff\xff\xff\xff\xff' > bt/ff
+printf '\x01\x11\x22\x33\x44\x55' > bt/multicast
+printf '\x00\x11\x22' > bt/short
+bt_run() { # <out> <sources...>
+    local out="$1"; shift
+    DEVONF_BT_WAIT=0 DEVONF_BT_ADDR_OUT="$out" DEVONF_BT_ADDR_SOURCES="$*" "$BT"
+}
+bt_run bt/out1/board-address "$T/bt/good" > bt.log || fail "bt script failed on a valid address"
+[[ "$(cat bt/out1/board-address)" == "00:11:22:AA:BB:CC" ]] || fail "address wrong: $(cat bt/out1/board-address)"
+[[ "$(stat -c %a bt/out1/board-address)" == 644 ]] || fail "board-address mode not 644"
+[[ -z "$(find bt/out1 -name 'board-address.*')" ]] || fail "temp file left behind"
+bt_run bt/out2 "$T/bt/zero" "$T/bt/ff" "$T/bt/multicast" "$T/bt/short" "$T/bt/missing" "$T/bt/good" > bt.log \
+    || fail "bt script failed with bad candidates"
+[[ "$(cat bt/out2)" == "00:11:22:AA:BB:CC" ]] || fail "did not fall back to the valid candidate"
+for why in all-zero all-FF multicast shorter; do
+    grep -q "$why" bt.log || fail "rejection '$why' not logged: $(cat bt.log)"
+done
+printf '\x02\x00\x00\x00\x00\x01' > bt/second
+echo "AA:BB:CC:DD:EE:00" > bt/keep
+bt_run bt/keep "$T/bt/second" > bt.log || fail "bt script failed with an existing address"
+[[ "$(cat bt/keep)" == "AA:BB:CC:DD:EE:00" ]] || fail "existing valid address was overwritten"
+echo "garbage" > bt/stale
+bt_run bt/stale "$T/bt/second" > bt.log || fail "bt script failed with a stale address"
+[[ "$(cat bt/stale)" == "02:00:00:00:00:01" ]] || fail "invalid existing address not replaced"
+bt_run bt/none "$T/bt/zero" "$T/bt/short" > bt.log || fail "bt script not fatal-free without a valid address"
+[[ ! -e bt/none ]] || fail "output written without a valid address"
+grep -q 'no valid Bluetooth address' bt.log || fail "no-address message missing"
+ok "droid-get-bt-address formats, validates and falls back between nvram candidates"
 
 echo "All $pass halium tests passed."
